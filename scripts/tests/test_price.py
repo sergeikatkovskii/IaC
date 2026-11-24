@@ -33,6 +33,7 @@ PG_GB = 0.13           # Flex Server Storage, Storage Data Stored
 ACR_BASIC = 0.1666     # Basic Registry Unit, per day
 IP = 0.005             # Standard IPv4 Static Public IP
 LOGS_GB = 2.76         # Analytics Logs Data Ingestion, the paid tier
+BASIC_GB = 0.615       # Basic Logs Data Ingestion, recorded 2026-11-24 (tcm KAT-661 T-004)
 PRIVATE_ZONE = 0.5     # Private Zone, the first-25 tier
 LB = 0.025             # Standard Included LB Rules and Outbound Rules (Global), recorded 2026-11-07
 
@@ -206,6 +207,52 @@ class Refusals(unittest.TestCase):
     def test_staging_s_switch_costs_nothing(self):
         """KAT-648 T-005: the identity, its sign-in and its custom role cost nothing."""
         self.assertIn("azurerm_role_definition", price.FREE)
+
+    def _with_app_logs(self, tags):
+        plan = recorded_plan()
+        prefix = "module.katachi.module.app_logs[0]"
+        for kind, name, after in (
+                ("azurerm_log_analytics_workspace", "app",
+                 {"location": "centralus", "daily_quota_gb": 0.1, "tags": tags}),
+                ("azurerm_log_analytics_workspace_table", "container_logs",
+                 {"name": "ContainerLogV2", "plan": "Basic"}),
+                ("azurerm_monitor_data_collection_rule", "container_logs", {"location": "centralus"}),
+                ("azurerm_monitor_data_collection_rule_association", "cluster", {}),
+                ("azurerm_monitor_action_group", "app_logs", {}),
+                ("azurerm_monitor_scheduled_query_rules_alert_v2", "capped", {"location": "centralus"}),
+                ("azurerm_monitor_scheduled_query_rules_alert_v2", "over_cap", {"location": "centralus"})):
+            plan["resource_changes"].append({
+                "address": f"{prefix}.{kind}.{name}", "mode": "managed", "type": kind,
+                "name": name, "change": {"actions": ["create"], "after": after}})
+        return plan
+
+    def test_the_app_logs_cost_up_to_their_own_cap_at_the_basic_price(self):
+        """tcm KAT-661 T-004: the app logs' workspace says its rows land on the Basic
+        plan, so its own cap is priced at Basic's 0.615 USD per GB, not Analytics'
+        2.76; its table, collection rule and association cost nothing of their own,
+        and its two alert rules are named among what is billed by use."""
+        base = json.loads(run(["--json"])[1])
+        code, out = run(["--json"], self._with_app_logs({"ingestion-plan": "Basic"}))
+        self.assertEqual(code, 0, out)
+        report = json.loads(out)
+        [app] = [c for c in report["charges"] if c["address"].endswith("azurerm_log_analytics_workspace.app")]
+        self.assertEqual((app["unit_price"], app["bound"]), (BASIC_GB, "up to"))
+        self.assertAlmostEqual(app["monthly_max"], round(0.1 * DAYS * BASIC_GB, 2), places=2)
+        self.assertAlmostEqual(report["monthly_maximum"] - base["monthly_maximum"], 0.1 * DAYS * BASIC_GB, places=1)
+        self.assertEqual(report["free"] - base["free"], 4)
+        self.assertEqual(sum(u["address"].startswith("module.katachi.module.app_logs[0].")
+                             for u in report["usage_priced"]), 2)
+
+    def test_a_workspace_that_names_no_plan_is_priced_at_analytics(self):
+        code, out = run(["--json"], self._with_app_logs({}))
+        self.assertEqual(code, 0, out)
+        [app] = [c for c in json.loads(out)["charges"] if c["address"].endswith("azurerm_log_analytics_workspace.app")]
+        self.assertEqual(app["unit_price"], LOGS_GB)
+
+    def test_a_workspace_on_a_plan_no_rule_prices_is_refused(self):
+        code, out = run([], self._with_app_logs({"ingestion-plan": "Auxiliary"}))
+        self.assertEqual(code, 2)
+        self.assertIn("'Auxiliary'", out)
 
     def test_an_unknown_resource_type_is_refused_by_name(self):
         plan = recorded_plan()

@@ -68,6 +68,13 @@ FREE = frozenset({
     "azuread_service_principal",
     "azurerm_federated_identity_credential",
     "azurerm_key_vault_secret",
+    # tcm KAT-661 T-004: the app logs' collection. A table bills nothing of its own
+    # (its plan sets its workspace's price, which the workspace's ingestion-plan tag
+    # says), and neither does a data collection rule or its association: what they
+    # collect is billed at the workspace.
+    "azurerm_log_analytics_workspace_table",
+    "azurerm_monitor_data_collection_rule",
+    "azurerm_monitor_data_collection_rule_association",
     "azurerm_monitor_action_group",
     "azurerm_monitor_diagnostic_setting",
     "azurerm_postgresql_flexible_server_configuration",
@@ -304,19 +311,33 @@ def price_public_ip(resource: Resource, book: PriceBook) -> list:
     return [Charge(resource.address, resource.type, meter, hourly, unit, HOURS_PER_MONTH, HOURS_PER_MONTH)]
 
 
+#: The plan a workspace's billable rows land on, and where its ingestion meter is
+#: listed. A workspace says its plan with an `ingestion-plan` tag (tcm KAT-661 T-004:
+#: modules/app-logs says "Basic", and its test holds the tag to its one table's plan);
+#: one that says nothing is on Analytics, the plan every table starts on.
+INGESTION_METERS = {
+    "Analytics": ("Log Analytics", "Analytics Logs Data Ingestion", "Log Analytics ingestion"),
+    "Basic": ("Azure Monitor", "Basic Logs Data Ingestion", "Basic logs ingestion"),
+}
+
+
 def price_log_workspace(resource: Resource, book: PriceBook) -> list:
     region = region_of(resource)
     cap = resource.after.get("daily_quota_gb")
     if cap is None or cap < 0:
         raise Refused(f"{resource.address} has no daily cap, so its cost has no upper bound")
+    plan = (resource.after.get("tags") or {}).get("ingestion-plan", "Analytics")
+    if plan not in INGESTION_METERS:
+        raise Refused(f"{resource.address} says its rows land on the {plan!r} plan, and no rule here prices it")
+    service, meter, what = INGESTION_METERS[plan]
     per_gb, unit = book.one(
-        f"serviceName eq 'Log Analytics' and armRegionName eq '{region}' and priceType eq 'Consumption'",
-        lambda i: i["meterName"] == "Analytics Logs Data Ingestion",
-        "Log Analytics ingestion",
+        f"serviceName eq '{service}' and armRegionName eq '{region}' and priceType eq 'Consumption'",
+        lambda i: i["meterName"] == meter,
+        what,
         tiered=True,
     )
     gigabytes = cap * DAYS_PER_MONTH
-    return [Charge(resource.address, resource.type, f"Log Analytics ingestion at the {cap:g} GB daily cap", per_gb, unit,
+    return [Charge(resource.address, resource.type, f"{what} at the {cap:g} GB daily cap", per_gb, unit,
                    gigabytes, gigabytes, bound="up to")]
 
 

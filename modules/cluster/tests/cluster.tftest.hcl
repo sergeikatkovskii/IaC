@@ -140,3 +140,32 @@ run "the_cluster_can_be_stopped" {
     error_message = "Node Autoprovisioning stops a cluster from being stopped; the pool's autoscaler makes the nodes."
   }
 }
+
+# tcm KAT-661 T-004: the containers' standard output is collected only when the
+# environment asks, and then only into the workspace it names.
+run "no_container_logs_are_collected_unless_asked" {
+  command = plan
+
+  assert {
+    condition     = length(azurerm_kubernetes_cluster.this.oms_agent) == 0
+    error_message = "With no workspace named, the monitoring add-on stays off: nothing is collected and nothing is billed."
+  }
+}
+
+run "asked_the_add_on_writes_to_the_app_logs_workspace_as_the_cluster" {
+  command = plan
+
+  variables {
+    container_log_workspace_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.OperationalInsights/workspaces/app-logs"
+  }
+
+  assert {
+    condition     = azurerm_kubernetes_cluster.this.oms_agent[0].log_analytics_workspace_id == var.container_log_workspace_id && var.container_log_workspace_id != var.log_analytics_workspace_id
+    error_message = "The add-on writes to the app logs' own workspace, never the audit log's."
+  }
+
+  assert {
+    condition     = azurerm_kubernetes_cluster.this.oms_agent[0].msi_auth_for_monitoring_enabled == true
+    error_message = "The add-on signs in as the cluster's identity, never with the workspace's key."
+  }
+}

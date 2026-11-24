@@ -320,3 +320,60 @@ run "a_capacity_below_one_is_refused_here_too" {
 
   expect_failures = [var.ai_capacity]
 }
+
+# tcm KAT-661 T-004: the app's own logs are collected only when asked, and then
+# into a workspace of their own, never the audit log's.
+run "app_logs_are_not_collected_until_asked" {
+  command = plan
+
+  assert {
+    condition     = length(module.app_logs) == 0
+    error_message = "With collect_app_logs off nothing of the app logs is planned: no workspace, no rule, no alert."
+  }
+
+  assert {
+    condition     = module.cluster.container_log_workspace_id == null
+    error_message = "With collect_app_logs off the cluster runs no monitoring add-on."
+  }
+}
+
+run "asked_app_logs_go_to_their_own_workspace_and_never_the_audit_logs" {
+  command = plan
+
+  variables {
+    collect_app_logs       = true
+    app_log_daily_quota_gb = 0.1
+  }
+
+  # Each workspace's id known at plan, so where the add-on writes can be compared.
+  override_resource {
+    target          = module.logs.azurerm_log_analytics_workspace.this
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.OperationalInsights/workspaces/katachi-staging-logs"
+    }
+  }
+
+  override_resource {
+    target          = module.app_logs[0].azurerm_log_analytics_workspace.app
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.OperationalInsights/workspaces/katachi-staging-app-logs"
+    }
+  }
+
+  assert {
+    condition     = length(module.app_logs) == 1 && module.app_logs[0].name == "katachi-staging-app-logs"
+    error_message = "With collect_app_logs on, the app logs' own workspace is planned."
+  }
+
+  assert {
+    condition     = module.cluster.container_log_workspace_id == module.app_logs[0].workspace_id
+    error_message = "The cluster's add-on writes to the app logs' own workspace."
+  }
+
+  assert {
+    condition     = module.cluster.container_log_workspace_id != module.logs.workspace_id
+    error_message = "App logs never go to the workspace that holds the audit log: their volume would spend its cap."
+  }
+}

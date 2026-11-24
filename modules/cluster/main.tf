@@ -106,6 +106,19 @@ resource "azurerm_kubernetes_cluster" "this" {
     secret_rotation_interval = "2m"
   }
 
+  # tcm KAT-661 T-004: the monitoring add-on, which collects the containers'
+  # standard output — only when the environment asks (collect_app_logs), into the
+  # app logs' own workspace, by the rule modules/app-logs associates with this
+  # cluster. It signs in as the cluster's identity, never with the workspace's key.
+  # Its agent runs on every node, which a small node's room has to allow for.
+  dynamic "oms_agent" {
+    for_each = var.container_log_workspace_id == null ? [] : [var.container_log_workspace_id]
+    content {
+      log_analytics_workspace_id      = oms_agent.value
+      msi_auth_for_monitoring_enabled = true
+    }
+  }
+
   network_profile {
     network_plugin      = "azure"
     network_plugin_mode = "overlay"

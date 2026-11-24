@@ -137,6 +137,18 @@ variable "log_daily_quota_gb" {
   default = 1
 }
 
+variable "collect_app_logs" {
+  type        = bool
+  description = "tcm KAT-661 T-004: collect the product's containers' standard output, into a workspace of its own with a cap of its own. Off until the founder turns it on."
+  default     = false
+}
+
+variable "app_log_daily_quota_gb" {
+  type        = number
+  description = "The app logs' own daily cap, in GB (modules/app-logs)."
+  default     = 0.5
+}
+
 variable "enable_sas_alert" {
   type        = bool
   description = "KAT-417's Alert 3: any SAS used at all. On since KAT-417 T-005."

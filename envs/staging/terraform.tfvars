@@ -51,6 +51,15 @@ log_retention_days = 30
 # The cluster sends only its audit log's changes, so a quiet staging stays well under.
 log_daily_quota_gb = 0.2
 
+# tcm KAT-661 T-004: the app's own logs — what the product's containers write to
+# standard output — in a workspace of their own, on the Basic plan (0.615 USD per GB
+# in centralus, 2026-11-24), with a daily cap of their own, so they can never stop the
+# audit log above. Off: the founder's apply turns it on (docs/runbooks/app-logs.md in
+# tcm). A cap of 0.1 GB a day is at most about 1.87 USD a month; the app writes tens of MB a day at 1,000
+# people online.
+collect_app_logs       = false
+app_log_daily_quota_gb = 0.1
+
 # KAT-417's alerts, unchanged.
 enable_sas_alert = true
 

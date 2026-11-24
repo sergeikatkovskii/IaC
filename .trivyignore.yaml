@@ -25,12 +25,15 @@ misconfigurations:
     expired_at: 2026-12-07
 
   # The control plane's audit logs go to Log Analytics by a diagnostic setting
-  # (modules/cluster). Container Insights would add every container's log to the same
-  # workspace, whose ingestion is most of what logs cost (up to 83.95 USD a month at
-  # the 1 GB daily cap); the product's errors go to its own error tracking (KAT-211).
+  # (modules/cluster). The monitoring add-on is off until the founder turns
+  # collect_app_logs on (tcm KAT-661 T-004), and then it sends only tcm-system's
+  # standard output to a workspace of its own (modules/app-logs: Basic plan, a daily cap
+  # of its own), never to the audit log's, whose cap app logs would otherwise spend.
+  # The scan reads the default, which is off; the product's errors go to its own error
+  # tracking (KAT-211).
   - id: AZU-0040
     paths: ["modules/cluster/main.tf"]
-    statement: "audit logs by diagnostic setting; no Container Insights, for its ingestion cost (the founder's cheapest-option rule)"
+    statement: "audit logs by diagnostic setting; the monitoring add-on only when collect_app_logs is on, into the app logs' own capped workspace (tcm KAT-661 T-004)"
 
   # Azure Policy runs Gatekeeper's pods on every cluster; on two nodes that is room the
   # product needs. What may enter tcm-system is held by the release Role and setup.yml's

@@ -149,6 +149,25 @@ variable "log_daily_quota_gb" {
   default = 1
 }
 
+# ── the app's own logs (tcm KAT-661 T-004) ─────────────────────────────────────
+
+variable "collect_app_logs" {
+  type        = bool
+  description = <<-EOT
+    Collect what the product's containers write to standard output, into a
+    workspace of its own with a cap of its own (modules/app-logs), so app logs can
+    never switch off the audit log. Off until the founder turns it on: with it off
+    the cluster runs no monitoring add-on and nothing here is billed.
+  EOT
+  default     = false
+}
+
+variable "app_log_daily_quota_gb" {
+  type        = number
+  description = "The app logs' own daily cap, in GB. At the Basic plan's 0.615 USD per GB (centralus, 2026-11-24), each 0.1 GB a day is at most about 1.87 USD a month."
+  default     = 0.5
+}
+
 # ── storage-detection (KAT-417), unchanged in meaning ─────────────────────────
 
 variable "enable_sas_alert" {

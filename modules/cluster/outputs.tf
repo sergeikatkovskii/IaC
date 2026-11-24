@@ -32,3 +32,8 @@ output "kubernetes_version" {
   description = "The minor the cluster runs (null: AKS's default)."
   value       = azurerm_kubernetes_cluster.this.kubernetes_version
 }
+
+output "container_log_workspace_id" {
+  description = "Where the monitoring add-on sends the containers' standard output (tcm KAT-661 T-004), or null when it is off."
+  value       = one(azurerm_kubernetes_cluster.this.oms_agent[*].log_analytics_workspace_id)
+}

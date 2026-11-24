@@ -14,7 +14,10 @@ founder's line of 2026-11-05). This repository holds the first two. Each release
 modules/            Reusable components. No provider block, no backend, no state.
   network/            the virtual network, the nodes' subnet, the database's delegated subnet
   logs/               one Log Analytics workspace, capped per day
-  cluster/            AKS: Entra ID and Azure RBAC, workload identity, the Key Vault CSI driver
+  app-logs/           the app's standard output: a workspace and a cap of its own, Basic plan,
+                      two alerts; only when collect_app_logs is on (tcm KAT-661 T-004)
+  cluster/            AKS: Entra ID and Azure RBAC, workload identity, the Key Vault CSI driver,
+                      and the monitoring add-on when a workspace for container logs is named
   identities/         one identity per unit, the pipeline's, and their federated sign-ins
   registry/           the container registry: the kubelet pulls, the pipeline pushes
   vault/              a Key Vault (used twice: the app vault, and the admin vault)

@@ -96,7 +96,25 @@ module "cluster" {
   node_max_count             = var.node_max_count
   node_subnet_id             = module.network.aks_subnet_id
   log_analytics_workspace_id = module.logs.workspace_id
+  container_log_workspace_id = var.collect_app_logs ? module.app_logs[0].workspace_id : null
   tags                       = local.tags
+}
+
+# tcm KAT-661 T-004: the app's own logs, in a workspace of their own with a cap of
+# their own, so they can never spend the audit log's. Only when asked.
+module "app_logs" {
+  source = "../app-logs"
+  count  = var.collect_app_logs ? 1 : 0
+
+  name                  = "${local.prefix}-app-logs"
+  resource_group_name   = azurerm_resource_group.this.name
+  location              = var.location
+  cluster_id            = module.cluster.id
+  daily_quota_gb        = var.app_log_daily_quota_gb
+  alert_email_receivers = var.alert_email_receivers
+  alert_webhook_url     = var.alert_webhook_url
+  skip_query_validation = var.skip_query_validation
+  tags                  = local.tags
 }
 
 # A person administers the cluster (KAT-648 §8 Q10): installs the platform, makes

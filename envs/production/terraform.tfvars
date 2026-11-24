@@ -37,6 +37,15 @@ log_retention_days = 90
 # Ingestion stops for the day at 0.3 GB: at most about 25 USD a month.
 log_daily_quota_gb = 0.3
 
+# tcm KAT-661 T-004: the app's own logs — what the product's containers write to
+# standard output — in a workspace of their own, on the Basic plan (0.615 USD per GB
+# in centralus, 2026-11-24), with a daily cap of their own, so they can never stop the
+# audit log above. Off: the founder's apply turns it on (docs/runbooks/app-logs.md in
+# tcm). A cap of 0.5 GB a day is at most about 9.35 USD a month; the app writes tens of MB a day at 1,000
+# people online.
+collect_app_logs       = false
+app_log_daily_quota_gb = 0.5
+
 enable_sas_alert = true
 
 alert_email_receivers = {

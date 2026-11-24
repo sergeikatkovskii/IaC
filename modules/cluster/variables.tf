@@ -100,6 +100,12 @@ variable "log_analytics_workspace_id" {
   description = "Where the cluster's audit log goes."
 }
 
+variable "container_log_workspace_id" {
+  type        = string
+  description = "Where the containers' standard output goes (tcm KAT-661 T-004): the app logs' own workspace, never the audit log's. Null collects none."
+  default     = null
+}
+
 variable "tags" {
   type    = map(string)
   default = {}

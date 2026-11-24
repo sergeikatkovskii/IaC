@@ -36,6 +36,9 @@ module "katachi" {
   log_retention_days = var.log_retention_days
   log_daily_quota_gb = var.log_daily_quota_gb
 
+  collect_app_logs       = var.collect_app_logs
+  app_log_daily_quota_gb = var.app_log_daily_quota_gb
+
   enable_sas_alert      = var.enable_sas_alert
   alert_email_receivers = var.alert_email_receivers
   alert_webhook_url     = var.alert_webhook_url
