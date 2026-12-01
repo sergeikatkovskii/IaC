@@ -26,6 +26,8 @@ modules/            Reusable components. No provider block, no backend, no state
                       storage work hold on its container (KAT-418)
   foundry/            the plan's AI: a keyless Foundry resource that answers only the nodes'
                       subnet, its model deployments, and the role the backend calls it with (KAT-650)
+  customer-ai/        a stand-in for an organization's OWN AI resource, which takes a key: GPT,
+                      and Claude only once Anthropic's terms are accepted (tcm KAT-667 T-009)
   edge/               the gateway's static address, and its DNS when the zone is served here
   environment/        all of the above for one environment, plus storage-detection
   storage-detection/  KAT-417's storage logging and its three security alerts
@@ -34,6 +36,8 @@ envs/               Root configurations. One directory per environment = one sta
   global/             the state backend and the monthly budget, applied first
   staging/            calls modules/environment with staging's values
   production/         the same call with production's values
+  customer-ai/        not an environment: modules/customer-ai in a state of its own, applied
+                      for tcm KAT-667's live check and destroyed after (its README)
 
 scripts/            price.py (what a plan costs a month), overlay_values.py (tcm's environment.env)
 ansible/            platform.yml: Envoy Gateway, cert-manager, the Gateway and the public certificate

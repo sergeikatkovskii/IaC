@@ -64,6 +64,9 @@ FREE = frozenset({
     "azurerm_email_communication_service_domain_sender_username",
     # KAT-650 T-001: the Foundry resource bills only for what its deployments serve.
     "azurerm_cognitive_account",
+    # tcm KAT-667 T-009: a project on it, which a Claude deployment is made under, bills
+    # nothing of its own either.
+    "azurerm_cognitive_account_project",
     "azuread_application",
     "azuread_service_principal",
     "azurerm_federated_identity_credential",
@@ -100,6 +103,14 @@ USAGE = {
     "azurerm_key_vault": "operations: a few cents per 10,000",
     "azurerm_storage_account": "gigabytes stored and operations",
     "azurerm_monitor_scheduled_query_rules_alert_v2": "each rule, by how often it runs",
+}
+
+# tcm KAT-667 T-009: azapi reaches what azurerm cannot yet (a Claude deployment, azurerm
+# issue 31140). `azapi_resource` is one type for every Azure type, so a rule for it would
+# price anything at all; each one is judged by the Azure type it makes instead, and an
+# Azure type with no entry here is refused by name, as an unknown Terraform type is.
+AZAPI_USAGE = {
+    "Microsoft.CognitiveServices/accounts/deployments": "tokens: a Claude model at its Foundry price, no monthly fee",
 }
 
 
@@ -378,12 +389,37 @@ def resources_after_apply(plan: dict) -> list:
     return found
 
 
+def azure_type(resource: Resource) -> str:
+    """An azapi resource's Azure type without its API version, or '' for any other."""
+    if resource.type != "azapi_resource":
+        return ""
+    return str(resource.after.get("type") or "").split("@", 1)[0]
+
+
+def billed_by(resource: Resource):
+    """Why a usage-priced resource has no figure, or None when it is not usage-priced."""
+    if resource.type == "azapi_resource":
+        return AZAPI_USAGE.get(azure_type(resource))
+    return USAGE.get(resource.type)
+
+
+def known(resource: Resource) -> bool:
+    return resource.type in RULES or resource.type in FREE or billed_by(resource) is not None
+
+
+def named(resource: Resource) -> str:
+    """How a refusal names a resource: its type, and for azapi the Azure type it makes."""
+    if resource.type == "azapi_resource":
+        return f"azapi_resource ({azure_type(resource) or 'no Azure type'})"
+    return resource.type
+
+
 def price(plan: dict, book: PriceBook) -> dict:
     resources = resources_after_apply(plan)
-    unknown = sorted({r.type for r in resources if r.type not in RULES and r.type not in USAGE and r.type not in FREE})
+    unknown = sorted({named(r) for r in resources if not known(r)})
     if unknown:
         raise Refused("no rule says how these are billed: " + ", ".join(unknown)
-                      + ". Add each to RULES, USAGE or FREE in scripts/price.py, with its reason.")
+                      + ". Add each to RULES, USAGE, AZAPI_USAGE or FREE in scripts/price.py, with its reason.")
     charges = [c for r in resources if r.type in RULES for c in RULES[r.type](r, book)]
     if len(book.currencies) > 1:
         raise Refused(f"prices came in more than one currency: {sorted(book.currencies)}")
@@ -396,8 +432,8 @@ def price(plan: dict, book: PriceBook) -> dict:
              "unit": c.unit, "monthly": round(c.monthly_min, 2), "monthly_max": round(c.monthly_max, 2)}
             for c in charges
         ],
-        "usage_priced": [{"address": r.address, "type": r.type, "billed_by": USAGE[r.type]}
-                         for r in resources if r.type in USAGE],
+        "usage_priced": [{"address": r.address, "type": r.type, "billed_by": billed_by(r)}
+                         for r in resources if billed_by(r) is not None],
         "free": sum(1 for r in resources if r.type in FREE),
     }
 

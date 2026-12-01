@@ -254,6 +254,39 @@ class Refusals(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("'Auxiliary'", out)
 
+    def test_the_customer_ai_stand_in_costs_nothing_until_it_is_called(self):
+        """tcm KAT-667 T-009: the stand-in's GPT and Claude deployments bill per token, its
+        account and project bill nothing, and the monthly figure does not move."""
+        base = json.loads(run(["--json"])[1])
+        plan = recorded_plan()
+        claude = {"type": "Microsoft.CognitiveServices/accounts/deployments@2025-10-01-preview"}
+        for kind, name, after in (("azurerm_cognitive_account", "this", {"location": "centralus"}),
+                                  ("azurerm_cognitive_account_project", "claude[0]", {"location": "centralus"}),
+                                  ("azurerm_cognitive_deployment", "gpt[\"gpt-6-luna\"]", {}),
+                                  ("azapi_resource", "claude[\"claude-sonnet-4-6\"]", claude)):
+            plan["resource_changes"].append({
+                "address": f"module.customer_ai.{kind}.{name}", "mode": "managed", "type": kind,
+                "name": name, "change": {"actions": ["create"], "after": after}})
+        code, out = run(["--json"], plan)
+        self.assertEqual(code, 0, out)
+        report = json.loads(out)
+        self.assertEqual((report["monthly_minimum"], report["monthly_maximum"]),
+                         (base["monthly_minimum"], base["monthly_maximum"]))
+        billed = {u["address"]: u["billed_by"] for u in report["usage_priced"]}
+        self.assertIn("Claude", billed['module.customer_ai.azapi_resource.claude["claude-sonnet-4-6"]'])
+        self.assertIn("no monthly fee", billed['module.customer_ai.azapi_resource.claude["claude-sonnet-4-6"]'])
+        self.assertEqual(report["free"], base["free"] + 2)
+
+    def test_an_azapi_resource_of_any_other_azure_type_is_refused_by_that_type(self):
+        """azapi_resource can make anything, so only the Azure types a rule names pass."""
+        plan = recorded_plan()
+        plan["resource_changes"].append({
+            "address": "azapi_resource.surprise", "mode": "managed", "type": "azapi_resource", "name": "surprise",
+            "change": {"actions": ["create"], "after": {"type": "Microsoft.Compute/virtualMachines@2024-07-01"}}})
+        code, out = run([], plan)
+        self.assertEqual(code, 2)
+        self.assertIn("azapi_resource (Microsoft.Compute/virtualMachines)", out)
+
     def test_an_unknown_resource_type_is_refused_by_name(self):
         plan = recorded_plan()
         plan["resource_changes"].append({"address": "azurerm_redis_cache.surprise", "mode": "managed", "type": "azurerm_redis_cache",
