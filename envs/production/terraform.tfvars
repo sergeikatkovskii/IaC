@@ -23,12 +23,14 @@ first_boot_open = false
 # overlay sizes its pools for (tcm k8s/overlays/production); B2s (414) when load asks.
 postgres_sku_name = "B_Standard_B1ms"
 
-# The founder's shape (2026-11-07, "two reserved node"): two Standard_D2as_v5, which he
-# reserves for a year in the portal (37.00 USD a node a month against 70.96), and no
-# third the reservation would not cover. The minor staging and the pipeline run.
+# The founder's shape (2026-11-07, "two reserved node"): two nodes, which he reserves for
+# a year in the portal, and no third the reservation would not cover. Standard_E2as_v5
+# since 2026-12-09, his choice too (tcm KAT-671 T-008: the malware scanner's signatures
+# had no room on a D2as_v5): 48.67 USD a node a month reserved, against 93.44. The minor
+# staging and the pipeline run.
 kubernetes_version = "1.35"
 cluster_sku_tier   = "Free"
-node_vm_size       = "Standard_D2as_v5"
+node_vm_size       = "Standard_E2as_v5"
 node_min_count     = 2
 node_max_count     = 2
 

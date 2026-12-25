@@ -108,7 +108,7 @@ variable "kubernetes_version" {
 
 variable "node_vm_size" {
   type    = string
-  default = "Standard_D2as_v5"
+  default = "Standard_E2as_v5"
 }
 
 variable "node_min_count" {

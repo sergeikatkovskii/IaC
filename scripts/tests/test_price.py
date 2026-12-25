@@ -9,6 +9,7 @@ import copy
 import io
 import json
 import pathlib
+import re
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -26,7 +27,8 @@ HOURS = 730
 DAYS = 730 / 24
 
 # Each figure is the recorded retail price, written out so the arithmetic can be read.
-NODE = 0.0972          # Standard_D2as_v5, Linux, pay as you go
+NODE = 0.0972          # Standard_D2as_v5, Linux, pay as you go: the recorded plan's node
+NODE_NOW = 0.128       # Standard_E2as_v5, recorded 2026-12-25: both environments' node since tcm KAT-671 T-008
 AKS_FREE = 0.05        # FreeTierInfrastructureCost Uptime SLA, effective 2026-10-01
 PG_B2S = 0.07684       # Flexible Server Burstable BS Series, B2S
 PG_GB = 0.13           # Flex Server Storage, Storage Data Stored
@@ -104,6 +106,25 @@ class PricesTheRecordedPlan(unittest.TestCase):
 
 def cluster_of(plan):
     return next(c for c in plan["resource_changes"] if c["type"] == "azurerm_kubernetes_cluster")
+
+
+class TheNodesTheEnvironmentsRunOn(unittest.TestCase):
+    """The runbook prices every plan before it is applied, and price.py refuses a plan
+    with a price it can't read. So each environment's committed node has to have one: when
+    the node became Standard_E2as_v5 it had two, because Azure writes "Cloud Services" in
+    one series' product and "CloudServices" in the next."""
+
+    def test_the_node_each_environment_names_has_one_price(self):
+        for env in ("staging", "production"):
+            with self.subTest(env=env):
+                values = (HERE.parents[1] / "envs" / env / "terraform.tfvars").read_text()
+                [size] = re.findall(r'^node_vm_size\s*=\s*"([^"]+)"', values, re.M)
+                plan = recorded_plan()
+                cluster_of(plan)["change"]["after"]["default_node_pool"][0]["vm_size"] = size
+                code, out = run(["--json"], plan)
+                self.assertEqual(code, 0, out)
+                [node] = [c for c in json.loads(out)["charges"] if c["label"].endswith(f"{size} node")]
+                self.assertEqual(node["monthly"], round(2 * HOURS * NODE_NOW, 2))
 
 
 class WhatAksMakesItself(unittest.TestCase):

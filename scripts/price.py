@@ -221,7 +221,8 @@ def price_cluster(resource: Resource, book: PriceBook) -> list:
         fewest = most = pool["node_count"]
     node, unit = book.one(
         f"serviceName eq 'Virtual Machines' and armRegionName eq '{region}' and armSkuName eq '{quote(size)}' and priceType eq 'Consumption'",
-        lambda i: "Windows" not in i["productName"] and "Cloud Services" not in i["productName"]
+        # Azure writes "Cloud Services" in one series' product and "CloudServices" in the next.
+        lambda i: "Windows" not in i["productName"] and "CloudServices" not in i["productName"].replace(" ", "")
         and "Spot" not in i["skuName"] and "Low Priority" not in i["skuName"],
         f"a {size} node (Linux, pay as you go)",
     )

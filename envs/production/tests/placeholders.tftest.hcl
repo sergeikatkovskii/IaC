@@ -33,11 +33,11 @@ run "the_committed_values_cannot_be_applied" {
 }
 
 # KAT-648 T-005: the shape the founder approved for production (2026-11-07, "two
-# reserved node"): two Standard_D2as_v5, which he reserves for a year, PostgreSQL B1ms,
-# and logs capped at 0.3 GB a day — 160.30 USD a month with the reservation, at most
-# 185.49 with logs at the cap, AKS's own load balancer and outbound address included
-# (scripts/price.py, 2026-11-07). The two never-committed values are given here; the
-# hosts stay placeholders until production's are answered.
+# reserved node"): two nodes, which he reserves for a year, PostgreSQL B1ms, and logs
+# capped at 0.3 GB a day. Standard_E2as_v5 since 2026-12-09 (tcm KAT-671 T-008): 183.64
+# USD a month with the reservation, at most 208.83 with logs at the cap, AKS's own load
+# balancer and outbound address included. The two never-committed values are given here;
+# the hosts stay placeholders until production's are answered.
 run "the_committed_shape_is_two_reserved_nodes_and_the_smallest_database" {
   command = plan
 
@@ -50,7 +50,7 @@ run "the_committed_shape_is_two_reserved_nodes_and_the_smallest_database" {
   }
 
   assert {
-    condition     = var.node_vm_size == "Standard_D2as_v5" && var.node_min_count == 2 && var.node_max_count == 2
+    condition     = var.node_vm_size == "Standard_E2as_v5" && var.node_min_count == 2 && var.node_max_count == 2
     error_message = "Two nodes, the size the reservation is bought for, and no third the reservation would not cover."
   }
 

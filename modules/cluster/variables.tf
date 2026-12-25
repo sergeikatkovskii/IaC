@@ -44,8 +44,8 @@ variable "sku_tier" {
 
 variable "node_vm_size" {
   type        = string
-  description = "Not burstable, so KAT-109's load test measures the nodes and not their CPU credits."
-  default     = "Standard_D2as_v5"
+  description = "Not burstable, so KAT-109's load test measures the nodes and not their CPU credits. 16 GiB, so the malware scanner's signatures fit (tcm KAT-671 T-008)."
+  default     = "Standard_E2as_v5"
 
   validation {
     condition     = !startswith(var.node_vm_size, "Standard_B")

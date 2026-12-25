@@ -44,6 +44,11 @@ run "the_committed_shape_is_one_node_and_the_smallest_database" {
   }
 
   assert {
+    condition     = var.node_vm_size == "Standard_E2as_v5" && var.node_min_count == 1 && var.node_max_count == 1
+    error_message = "One node, the size the malware scanner's signatures fit on (tcm KAT-671 T-008), which staging's overlay is sized for."
+  }
+
+  assert {
     condition     = output.postgres_max_user_connections == 35
     error_message = "staging's database is B1ms, whose 35 connections the pools are sized for."
   }

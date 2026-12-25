@@ -43,8 +43,10 @@ postgres_sku_name = "B_Standard_B1ms"
 kubernetes_version = "1.35"
 cluster_sku_tier   = "Free"
 # The founder's early shape (2026-11-07): one node, which staging's overlay is sized to
-# fit; two or three when customers come.
-node_vm_size   = "Standard_D2as_v5"
+# fit; two or three when customers come. An E2as_v5 since 2026-12-09, his choice too (tcm
+# KAT-671 T-008): the malware scanner holds about 1.1 GiB of signatures, and a D2as_v5
+# had no room for them.
+node_vm_size   = "Standard_E2as_v5"
 node_min_count = 1
 node_max_count = 1
 

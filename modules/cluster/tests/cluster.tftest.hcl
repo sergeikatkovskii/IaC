@@ -96,12 +96,12 @@ run "two_nodes_that_are_not_burstable" {
 
   assert {
     condition = (
-      azurerm_kubernetes_cluster.this.default_node_pool[0].vm_size == "Standard_D2as_v5" &&
+      azurerm_kubernetes_cluster.this.default_node_pool[0].vm_size == "Standard_E2as_v5" &&
       azurerm_kubernetes_cluster.this.default_node_pool[0].auto_scaling_enabled == true &&
       azurerm_kubernetes_cluster.this.default_node_pool[0].min_count == 2 &&
       azurerm_kubernetes_cluster.this.default_node_pool[0].max_count == 3
     )
-    error_message = "Two Standard_D2as_v5 nodes, scaling to three."
+    error_message = "Two Standard_E2as_v5 nodes, scaling to three."
   }
 
   assert {

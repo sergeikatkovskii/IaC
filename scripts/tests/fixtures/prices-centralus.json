@@ -1,5 +1,5 @@
 {
- "recorded": "2026-11-05 from https://prices.azure.com/api/retail/prices, and the Load Balancer query on 2026-11-07, and the Azure Monitor query on 2026-11-24 (tcm KAT-661 T-004); the fields price.py reads",
+ "recorded": "2026-11-05 from https://prices.azure.com/api/retail/prices, and the Load Balancer query on 2026-11-07, and the Azure Monitor query on 2026-11-24 (tcm KAT-661 T-004), and the Standard_E2as_v5 query on 2026-12-25; the fields price.py reads",
  "responses": {
   "serviceName eq 'Azure DNS' and priceType eq 'Consumption'": [
    {
@@ -4210,6 +4210,120 @@
     "retailPrice": 0.0757,
     "serviceName": "Virtual Machines",
     "skuName": "Standard_D2as_v5 Low Priority",
+    "tierMinimumUnits": 0.0,
+    "type": "Consumption",
+    "unitOfMeasure": "1 Hour"
+   }
+  ],
+  "serviceName eq 'Virtual Machines' and armRegionName eq 'centralus' and armSkuName eq 'Standard_E2as_v5' and priceType eq 'Consumption'": [
+   {
+    "armRegionName": "centralus",
+    "armSkuName": "Standard_E2as_v5",
+    "currencyCode": "USD",
+    "effectiveStartDate": "2021-11-01T00:00:00Z",
+    "meterName": "E2as v5 Low Priority",
+    "productName": "Virtual Machines Easv5 Series Windows",
+    "retailPrice": 0.0879,
+    "serviceName": "Virtual Machines",
+    "skuName": "E2as v5 Low Priority",
+    "tierMinimumUnits": 0.0,
+    "type": "Consumption",
+    "unitOfMeasure": "1 Hour"
+   },
+   {
+    "armRegionName": "centralus",
+    "armSkuName": "Standard_E2as_v5",
+    "currencyCode": "USD",
+    "effectiveStartDate": "2026-07-01T00:00:00Z",
+    "meterName": "E2as v5 Spot",
+    "productName": "Virtual Machines Easv5 Series",
+    "retailPrice": 0.023642,
+    "serviceName": "Virtual Machines",
+    "skuName": "E2as v5 Spot",
+    "tierMinimumUnits": 0.0,
+    "type": "Consumption",
+    "unitOfMeasure": "1 Hour"
+   },
+   {
+    "armRegionName": "centralus",
+    "armSkuName": "Standard_E2as_v5",
+    "currencyCode": "USD",
+    "effectiveStartDate": "2026-01-01T00:00:00Z",
+    "meterName": "E2as v5 Low Priority",
+    "productName": "Easv5 Series CloudServices",
+    "retailPrice": 0.0879,
+    "serviceName": "Virtual Machines",
+    "skuName": "E2as v5 Low Priority",
+    "tierMinimumUnits": 0.0,
+    "type": "Consumption",
+    "unitOfMeasure": "1 Hour"
+   },
+   {
+    "armRegionName": "centralus",
+    "armSkuName": "Standard_E2as_v5",
+    "currencyCode": "USD",
+    "effectiveStartDate": "2026-01-01T00:00:00Z",
+    "meterName": "E2as v5",
+    "productName": "Easv5 Series CloudServices",
+    "retailPrice": 0.22,
+    "serviceName": "Virtual Machines",
+    "skuName": "E2as v5",
+    "tierMinimumUnits": 0.0,
+    "type": "Consumption",
+    "unitOfMeasure": "1 Hour"
+   },
+   {
+    "armRegionName": "centralus",
+    "armSkuName": "Standard_E2as_v5",
+    "currencyCode": "USD",
+    "effectiveStartDate": "2021-11-01T00:00:00Z",
+    "meterName": "E2as v5",
+    "productName": "Virtual Machines Easv5 Series Windows",
+    "retailPrice": 0.22,
+    "serviceName": "Virtual Machines",
+    "skuName": "E2as v5",
+    "tierMinimumUnits": 0.0,
+    "type": "Consumption",
+    "unitOfMeasure": "1 Hour"
+   },
+   {
+    "armRegionName": "centralus",
+    "armSkuName": "Standard_E2as_v5",
+    "currencyCode": "USD",
+    "effectiveStartDate": "2021-11-01T00:00:00Z",
+    "meterName": "E2as v5",
+    "productName": "Virtual Machines Easv5 Series",
+    "retailPrice": 0.128,
+    "serviceName": "Virtual Machines",
+    "skuName": "E2as v5",
+    "tierMinimumUnits": 0.0,
+    "type": "Consumption",
+    "unitOfMeasure": "1 Hour"
+   },
+   {
+    "armRegionName": "centralus",
+    "armSkuName": "Standard_E2as_v5",
+    "currencyCode": "USD",
+    "effectiveStartDate": "2021-11-01T00:00:00Z",
+    "meterName": "E2as v5 Low Priority",
+    "productName": "Virtual Machines Easv5 Series",
+    "retailPrice": 0.0255,
+    "serviceName": "Virtual Machines",
+    "skuName": "E2as v5 Low Priority",
+    "tierMinimumUnits": 0.0,
+    "type": "Consumption",
+    "unitOfMeasure": "1 Hour"
+   },
+   {
+    "armRegionName": "centralus",
+    "armSkuName": "Standard_E2as_v5",
+    "currencyCode": "USD",
+    "effectiveStartDate": "2026-07-01T00:00:00Z",
+    "meterName": "E2as v5 Spot",
+    "productName": "Virtual Machines Easv5 Series Windows",
+    "retailPrice": 0.040634,
+    "serviceName": "Virtual Machines",
+    "skuName": "E2as v5 Spot",
     "tierMinimumUnits": 0.0,
     "type": "Consumption",
     "unitOfMeasure": "1 Hour"
