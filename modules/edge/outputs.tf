@@ -19,3 +19,8 @@ output "zone_name" {
   description = "The zone served here, or empty when DNS lives elsewhere: what records outside this module are written into (KAT-648 T-005: mail's)."
   value       = var.dns_zone_name == "" ? "" : azurerm_dns_zone.this[0].name
 }
+
+output "public_hosts" {
+  description = "The names this module gives a public record. Never the operator console's (tcm KAT-679)."
+  value       = values(local.hosts)
+}

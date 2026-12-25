@@ -25,11 +25,13 @@ resource "azurerm_dns_zone" "this" {
   tags                = var.tags
 }
 
+# The two public hosts. The operator console has a name and no record: it answers on a
+# gateway with no address outside the cluster, reached through a tunnel (tcm KAT-679,
+# ARD-067), and a record would only say that it exists.
 locals {
   hosts = var.dns_zone_name == "" ? {} : {
-    app   = var.app_host
-    mcp   = var.mcp_host
-    admin = var.admin_host
+    app = var.app_host
+    mcp = var.mcp_host
   }
 
   relative_names = {

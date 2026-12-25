@@ -1,0 +1,82 @@
+# tcm KAT-679 T-009 (ARD-067, the founder's "go with the private CA") — the operator
+# console's certificate, from an authority of its own. No public authority is asked, so
+# the console's name is in no public log and nothing needs a right to change DNS.
+#
+# Everything is in {{ edge_namespace }}, and an Issuer answers only its own namespace: no
+# other namespace can have a certificate signed by this authority.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: console-selfsigned
+  namespace: {{ edge_namespace }}
+spec:
+  selfSigned: {}
+---
+# The authority an operator's machine trusts (tcm's docs/runbooks/operator-console.md).
+# What it may sign is held to this one name, and a verifier must refuse anything else it
+# signs (critical), so a stolen key cannot pretend to be another site. An address is no
+# DNS name, so addresses are ruled out in words of their own.
+#
+# Renewed in its ninth year with the key it has: a new key would be an authority no
+# machine trusts yet.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ console_authority }}
+  namespace: {{ edge_namespace }}
+spec:
+  isCA: true
+  commonName: Katachi operator console ({{ platform_environment }})
+  secretName: {{ console_authority }}
+  duration: 87600h
+  renewBefore: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+  nameConstraints:
+    critical: true
+    permitted:
+      dnsDomains:
+        - "{{ admin_host }}"
+    excluded:
+      ipRanges:
+        - 0.0.0.0/0
+        - ::/0
+  issuerRef:
+    kind: Issuer
+    name: console-selfsigned
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ console_authority }}
+  namespace: {{ edge_namespace }}
+spec:
+  ca:
+    secretName: {{ console_authority }}
+---
+# What the console's gateway serves. cert-manager renews it, and Envoy takes the new one
+# by itself. macOS and Chrome refuse a server's certificate that does not say it is one,
+# and cert-manager says it only when asked.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ console_certificate_secret }}
+  namespace: {{ edge_namespace }}
+spec:
+  secretName: {{ console_certificate_secret }}
+  dnsNames:
+    - "{{ admin_host }}"
+  duration: 2160h
+  renewBefore: 360h
+  usages:
+    - digital signature
+    - server auth
+  issuerRef:
+    kind: Issuer
+    name: {{ console_authority }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always

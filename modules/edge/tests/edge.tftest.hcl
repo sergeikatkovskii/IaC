@@ -7,7 +7,6 @@ variables {
   location             = "centralus"
   app_host             = "staging.example.test"
   mcp_host             = "mcp.staging.example.test"
-  admin_host           = "admin.staging.example.test"
   cluster_principal_id = "44444444-4444-4444-4444-444444444444"
 }
 
@@ -34,7 +33,10 @@ run "no_zone_until_one_is_named" {
   }
 }
 
-run "a_named_zone_gets_every_host" {
+# The app and the MCP host each get an alias record in the named zone, and nothing else
+# does. The operator console has no public address (tcm KAT-679, ARD-067), so a name for
+# it here would only tell a stranger that there is one.
+run "no_record_names_the_console" {
   command = plan
 
   variables {
@@ -42,8 +44,13 @@ run "a_named_zone_gets_every_host" {
   }
 
   assert {
-    condition     = length(azurerm_dns_zone.this) == 1 && toset([for r in azurerm_dns_a_record.host : r.name]) == toset(["staging", "mcp.staging", "admin.staging"])
-    error_message = "The app, the MCP host and the operator console (KAT-648 §8 Q2) each get an alias record in the named zone."
+    condition     = length(azurerm_dns_zone.this) == 1 && toset([for r in azurerm_dns_a_record.host : r.name]) == toset(["staging", "mcp.staging"])
+    error_message = "The zone names the app and the MCP host alone: ${join(", ", [for r in azurerm_dns_a_record.host : r.name])}."
+  }
+
+  assert {
+    condition     = toset(output.public_hosts) == toset(["staging.example.test", "mcp.staging.example.test"])
+    error_message = "The names with a public record are the app's and the MCP host's."
   }
 }
 
@@ -56,25 +63,4 @@ run "a_host_outside_the_zone_is_refused" {
   }
 
   expect_failures = [var.app_host]
-}
-
-run "an_admin_host_outside_the_zone_is_refused" {
-  command = plan
-
-  variables {
-    dns_zone_name = "example.test"
-    admin_host    = "admin.other.test"
-  }
-
-  expect_failures = [var.admin_host]
-}
-
-run "a_placeholder_admin_host_is_refused" {
-  command = plan
-
-  variables {
-    admin_host = "REPLACE-staging-admin-host"
-  }
-
-  expect_failures = [var.admin_host]
 }

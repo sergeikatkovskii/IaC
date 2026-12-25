@@ -7,7 +7,9 @@ platform_environment: staging
 kube_context: katachi-staging-aks
 
 # KAT-648 §8 Q2 (answered 2026-11-06): the addresses, the same values as
-# envs/staging/terraform.tfvars's app_host, mcp_host and admin_host.
+# envs/staging/terraform.tfvars's app_host, mcp_host and admin_host. The last is the
+# operator console's name: no DNS record, public listener or public certificate names it
+# (tcm KAT-679).
 app_host: staging.katachi.io
 mcp_host: mcp.staging.katachi.io
 admin_host: admin.staging.katachi.io

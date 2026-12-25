@@ -82,7 +82,8 @@ output "mcp_host" {
 }
 
 output "admin_host" {
-  value = var.admin_host
+  description = "Where the operator console answers, through a tunnel (tcm KAT-679). It is on no public record."
+  value       = var.admin_host
 }
 
 output "postgres_fqdn" {

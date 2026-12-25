@@ -34,7 +34,16 @@ resource "azurerm_storage_account" "this" {
   }
 
   blob_properties {
-    versioning_enabled = true
+    # KAT-677 §8 Q12, the founder's yes of 2026-12-22 (D16): no versions. The evidence
+    # seam reads a block upload back and writes the cleaned bytes under the same name
+    # (tcm evidence_service.complete_upload), so a version kept the raw upload, every
+    # cookie, auth header and key the product took out, with no end, and every file
+    # the product deleted stayed as a version too. Microsoft advises versions for
+    # recovery; here deleted must mean deleted. With versioning off, soft delete keeps
+    # an overwritten or deleted file for delete_retention_days, then it is gone, and
+    # the product's delete names the snapshots an overwrite leaves (tcm
+    # blob_storage_service.DELETE_WITH_SNAPSHOTS), or Azure refuses it.
+    versioning_enabled = false
 
     delete_retention_policy {
       days = var.delete_retention_days

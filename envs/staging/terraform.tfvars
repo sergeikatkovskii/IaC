@@ -11,10 +11,12 @@
 #   operator_ip_ranges   the address he runs Terraform and writes the vault's values from,
 #                        as a bare IP: Azure Storage refuses a /31 or /32 range
 #
-# KAT-648 §8 Q2, answered 2026-11-06: staging.katachi.io, mcp.staging.katachi.io and
-# admin.staging.katachi.io, in a zone of their own, staging.katachi.io, which the
-# founder delegates from GoDaddy once, with four NS records, after the first apply
-# (terraform output dns_name_servers). ansible/inventories/staging holds the same three.
+# KAT-648 §8 Q2, answered 2026-11-06: staging.katachi.io and mcp.staging.katachi.io, in a
+# zone of their own, staging.katachi.io, which the founder delegates from GoDaddy once,
+# with four NS records, after the first apply (terraform output dns_name_servers).
+# admin.staging.katachi.io is the operator console's name, and no record names it: the
+# console has no public address, and is opened through a tunnel (tcm KAT-679, ARD-067).
+# ansible/inventories/staging holds the same three.
 
 subscription_id     = "REPLACE-WITH-SUBSCRIPTION-GUID"
 subscription_name   = "AZ2-NonProd"

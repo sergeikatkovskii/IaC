@@ -1,4 +1,6 @@
-# KAT-648 T-007 — the certificate the gateway serves for its three hosts.
+# KAT-648 T-007 — the certificate the public gateway serves for its two hosts. It names
+# no other: whatever a public certificate names is in the public certificate logs, where
+# anybody can read it. The operator console's is console-certificate.yaml.j2.
 {% if public_issuer == 'katachi-local-ca' %}
 # minikube: nothing outside the laptop can answer an ACME challenge, so a local CA
 # issues the certificate. A CA rather than a self-signed leaf, so a client can trust
@@ -66,7 +68,6 @@ spec:
   dnsNames:
     - "{{ app_host }}"
     - "{{ mcp_host }}"
-    - "{{ admin_host }}"
   issuerRef:
     kind: ClusterIssuer
     name: {{ public_issuer }}

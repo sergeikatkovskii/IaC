@@ -56,12 +56,22 @@ run "https_only_and_encrypted_twice" {
   }
 }
 
-run "a_delete_can_be_undone_for_a_week" {
+# KAT-677 §8 Q12, the founder's yes of 2026-12-22 (D16): no versions. The evidence
+# seam writes a cleaned file back under its own name, and a version kept the raw
+# upload, every cookie and key the product took out, with no end; a file the product
+# deleted stayed as a version too. Soft delete keeps an overwritten or deleted file
+# for a week, then it is gone.
+run "a_delete_can_be_undone_for_a_week_and_then_it_is_gone" {
   command = plan
 
   assert {
-    condition     = azurerm_storage_account.this.blob_properties[0].versioning_enabled && azurerm_storage_account.this.blob_properties[0].delete_retention_policy[0].days == 7
-    error_message = "Versioning, and a week to undo a delete."
+    condition     = azurerm_storage_account.this.blob_properties[0].versioning_enabled == false
+    error_message = "No versions: one would keep a cleaned file's raw upload, and every deleted file, with no end (KAT-677 §8 Q12)."
+  }
+
+  assert {
+    condition     = azurerm_storage_account.this.blob_properties[0].delete_retention_policy[0].days == 7 && azurerm_storage_account.this.blob_properties[0].container_delete_retention_policy[0].days == 7
+    error_message = "A week to undo a delete or an overwrite, and no longer."
   }
 }
 

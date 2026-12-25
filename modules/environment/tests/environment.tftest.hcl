@@ -104,6 +104,36 @@ run "a_placeholder_host_is_refused" {
   expect_failures = [var.app_host]
 }
 
+# tcm KAT-679 (ARD-067): an environment gives the operator console's name to its overlay
+# and to nothing public. A tunnel is the only way in.
+run "the_console_has_no_public_name" {
+  command = plan
+
+  variables {
+    dns_zone_name = "example.test"
+  }
+
+  assert {
+    condition     = toset(module.edge.public_hosts) == toset(["staging.example.test", "mcp.staging.example.test"])
+    error_message = "The zone names the app and the MCP host alone."
+  }
+
+  assert {
+    condition     = output.admin_host == "admin.staging.example.test"
+    error_message = "The overlay is still told where the console answers: environment.env's ADMIN_HOST."
+  }
+}
+
+run "the_console_has_a_name_of_its_own" {
+  command = plan
+
+  variables {
+    admin_host = "staging.example.test"
+  }
+
+  expect_failures = [var.admin_host]
+}
+
 run "a_placeholder_admin_host_is_refused" {
   command = plan
 

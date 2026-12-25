@@ -44,3 +44,9 @@ jobs:
         env:
           ANSIBLE_COLLECTIONS_PATH: ./collections
         run: ./.venv/bin/ansible-lint --profile production --offline
+
+      # tcm KAT-679 T-009: the edge as each inventory renders it. The operator console is on
+      # no public listener, redirect or certificate, and its gateway has no address outside
+      # the cluster.
+      - name: The edge, rendered for every inventory
+        run: ./.venv/bin/python -m unittest discover -s tests -v

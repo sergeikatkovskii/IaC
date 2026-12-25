@@ -1,5 +1,9 @@
 # KAT-648 T-007 — the edge, shared by whatever the cluster serves. Katachi's own
 # routes attach from tcm-system (k8s/base/routes.yaml, applied by the release).
+#
+# Two gateways, each with an Envoy of its own. The public one serves the app and the MCP
+# host. The other, at the end of this file, serves the operator console and has no
+# address outside the cluster (tcm KAT-679, ARD-067): nothing public names it.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -86,21 +90,6 @@ spec:
           selector:
             matchLabels:
               {{ routes_label }}: "true"
-    # The operator console's own host (KAT-648 §8 Q2): the app's bundle and API.
-    - name: https-admin
-      protocol: HTTPS
-      port: 443
-      hostname: "{{ admin_host }}"
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - name: {{ public_certificate_secret }}
-      allowedRoutes:
-        namespaces:
-          from: Selector
-          selector:
-            matchLabels:
-              {{ routes_label }}: "true"
 ---
 # TLS 1.3 only (ARD-043), and no trust in a forwarded header a client sends.
 #
@@ -136,10 +125,81 @@ spec:
   hostnames:
     - "{{ app_host }}"
     - "{{ mcp_host }}"
-    - "{{ admin_host }}"
   rules:
     - filters:
         - type: RequestRedirect
           requestRedirect:
             scheme: https
             statusCode: 301
+---
+# The operator console's gateway (tcm KAT-679 T-009, ARD-067). A Gateway of this class
+# gets the class's Envoy settings, which are the public load balancer, unless it names
+# its own; and its own replace the class's whole, so TLS 1.3 towards the pods is said
+# here again. ClusterIP: an address only the cluster has. An operator reaches it through
+# the cluster's API, under the sign-in that API already asks for (tcm's
+# deploy/release.py console). One person uses it, so one small Envoy serves it.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: {{ console_gateway_name }}
+  namespace: {{ edge_namespace }}
+spec:
+  backendTLS:
+    minVersion: "1.3"
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: 1
+        container:
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+      envoyService:
+        type: ClusterIP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ console_gateway_name }}
+  namespace: {{ edge_namespace }}
+spec:
+  gatewayClassName: {{ gateway_class_name }}
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: {{ console_gateway_name }}
+  listeners:
+    - name: https-console
+      protocol: HTTPS
+      port: 443
+      hostname: "{{ admin_host }}"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: {{ console_certificate_secret }}
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              {{ routes_label }}: "true"
+---
+# The public gateway's two rules, for the same reasons.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: {{ console_gateway_name }}
+  namespace: {{ edge_namespace }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ console_gateway_name }}
+  tls:
+    minVersion: "1.3"

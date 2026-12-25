@@ -53,7 +53,7 @@ variable "mcp_host" {
 
 variable "admin_host" {
   type        = string
-  description = "KAT-648 §8 Q2: the operator console's address."
+  description = "KAT-648 §8 Q2: the operator console's name. No public record or certificate names it (tcm KAT-679)."
 
   validation {
     condition     = !can(regex("(^|[/_.-])REPLACE([/_.-]|$)", var.admin_host))

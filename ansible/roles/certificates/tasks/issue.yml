@@ -16,27 +16,67 @@
   when: ansible_check_mode and certificates_types.resources | length == 0
 
 # One object per apply, so --check --diff shows each object's own diff.
-- name: Apply the issuer and the public certificate
+- name: Apply the issuers, the public certificate and the console's
   kubernetes.core.k8s:
     context: "{{ kube_context }}"
     state: present
     apply: true
     definition: "{{ item }}"
-  loop: "{{ lookup('ansible.builtin.template', 'public-certificate.yaml.j2') | ansible.builtin.from_yaml_all | select | list }}"
+  loop: >-
+    {{ (lookup('ansible.builtin.template', 'public-certificate.yaml.j2') | ansible.builtin.from_yaml_all | select | list)
+    + (lookup('ansible.builtin.template', 'console-certificate.yaml.j2') | ansible.builtin.from_yaml_all | select | list) }}
   loop_control:
     label: "{{ item.kind }}/{{ item.metadata.name }}"
   when: not (ansible_check_mode and certificates_types.resources | length == 0)
 
-- name: Wait for the public certificate
+- name: Wait for the public certificate and the console's
   kubernetes.core.k8s_info:
     context: "{{ kube_context }}"
     api_version: cert-manager.io/v1
     kind: Certificate
-    name: katachi-public
+    name: "{{ item }}"
     namespace: "{{ edge_namespace }}"
     wait: true
     wait_condition:
       type: Ready
       status: "True"
     wait_timeout: 600
+  loop:
+    - katachi-public
+    - "{{ console_authority }}"
+    - "{{ console_certificate_secret }}"
   when: not ansible_check_mode
+
+# tcm KAT-679 T-009: an operator's machine must trust the console's authority, so its
+# certificate is published where reading it reads no Secret (tcm's release.py console
+# --show-ca). It comes from the request cert-manager answered, never from the Secret,
+# which holds the authority's key: no step of this playbook reads that.
+- name: Read what the console's authority was issued
+  kubernetes.core.k8s_info:
+    context: "{{ kube_context }}"
+    api_version: cert-manager.io/v1
+    kind: CertificateRequest
+    namespace: "{{ edge_namespace }}"
+  register: certificates_requests
+  when: certificates_types.resources | length > 0
+
+- name: Publish the console authority's certificate, never its key
+  kubernetes.core.k8s:
+    context: "{{ kube_context }}"
+    state: present
+    apply: true
+    definition:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: "{{ console_authority }}"
+        namespace: "{{ edge_namespace }}"
+      data:
+        ca.crt: "{{ (certificates_of_the_authority | last).status.certificate | b64decode }}"
+  vars:
+    certificates_of_the_authority: >-
+      {{ (certificates_requests.resources | default([]))
+      | selectattr('metadata.ownerReferences.0.name', 'equalto', console_authority)
+      | selectattr('status.certificate', 'defined')
+      | sort(attribute='metadata.creationTimestamp') }}
+  when: not ansible_check_mode or certificates_of_the_authority | length > 0

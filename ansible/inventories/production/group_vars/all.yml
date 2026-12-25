@@ -7,7 +7,8 @@ platform_environment: production
 kube_context: katachi-production-aks
 
 # KAT-648 §8 Q2: the addresses, the same values as Terraform's app_host, mcp_host
-# and admin_host (the operator console's host).
+# and admin_host. The last is the operator console's name: no DNS record, public
+# listener or public certificate names it (tcm KAT-679).
 app_host: REPLACE-production-app-host
 mcp_host: REPLACE-production-mcp-host
 admin_host: REPLACE-production-admin-host

@@ -48,11 +48,16 @@ variable "mcp_host" {
 
 variable "admin_host" {
   type        = string
-  description = "The operator console's address (KAT-648 §8 Q2)."
+  description = "The operator console's name (KAT-648 §8 Q2). No DNS record, public listener or public certificate names it (tcm KAT-679, ARD-067): it reaches environment.env as ADMIN_HOST and nothing else."
 
   validation {
     condition     = !can(regex("(^|[/_.-])REPLACE([/_.-]|$)", var.admin_host))
     error_message = "admin_host is still a placeholder: the address is the founder's answer to KAT-648 §8 Q2."
+  }
+
+  validation {
+    condition     = !contains([lower(var.app_host), lower(var.mcp_host)], lower(var.admin_host))
+    error_message = "admin_host must be a name of its own: the app's and the MCP host are public, and the operator console is not."
   }
 }
 

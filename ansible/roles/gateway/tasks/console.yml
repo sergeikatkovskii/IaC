@@ -1,0 +1,43 @@
+---
+# tcm KAT-679 T-009 (ARD-067) — after the certificates, because the console's gateway has
+# one listener and Envoy starts it only once its certificate exists.
+- name: Wait for the console's gateway to be programmed
+  kubernetes.core.k8s_info:
+    context: "{{ kube_context }}"
+    api_version: gateway.networking.k8s.io/v1
+    kind: Gateway
+    name: "{{ console_gateway_name }}"
+    namespace: "{{ edge_namespace }}"
+    wait: true
+    wait_condition:
+      type: Programmed
+      status: "True"
+    wait_timeout: 300
+  when: not ansible_check_mode
+
+# What the console's safety rests on, read from the cluster and not from this
+# repository, in a dry run too: a gateway that lost its own Envoy settings would be
+# served by the class's, which are the public load balancer.
+- name: Read how the console's gateway is reached
+  kubernetes.core.k8s_info:
+    context: "{{ kube_context }}"
+    api_version: v1
+    kind: Service
+    namespace: "{{ gateway_namespace }}"
+    label_selectors:
+      - "gateway.envoyproxy.io/owning-gateway-name={{ console_gateway_name }}"
+  register: gateway_console_services
+
+- name: Refuse a console that something outside the cluster can reach
+  ansible.builtin.assert:
+    that:
+      - ansible_check_mode or gateway_console_services.resources | length == 1
+      - gateway_console_services.resources | rejectattr('spec.type', 'equalto', 'ClusterIP') | list | length == 0
+      - gateway_console_services.resources | selectattr('spec.externalIPs', 'defined') | list | length == 0
+      - gateway_console_services.resources | selectattr('status.loadBalancer.ingress', 'defined') | list | length == 0
+    fail_msg: >-
+      The operator console must have one Service with an address only the cluster has, and
+      {{ gateway_namespace }} has {{ gateway_console_services.resources | length }} for {{ console_gateway_name }}:
+      {{ gateway_console_services.resources | map(attribute='spec.type') | join(', ') }}. Do not release the
+      console on it: look at EnvoyProxy {{ console_gateway_name }} in {{ edge_namespace }} first.
+    quiet: true

@@ -16,6 +16,11 @@
     gateway_class_name: katachi
     routes_label: katachi.io/routes
     public_certificate_secret: katachi-public-tls
+    # tcm KAT-679 (ARD-067): the operator console's gateway, with no address outside the
+    # cluster, and its certificate's own authority.
+    console_gateway_name: katachi-console
+    console_certificate_secret: console-certificate
+    console_authority: console-ca
     checked_values:
       kube_context: "{{ kube_context }}"
       app_host: "{{ app_host }}"
@@ -34,6 +39,14 @@
           {{ checked_values | dict2items | selectattr('value', 'search', 'REPLACE') | map(attribute='key') | join(', ') }}.
           The addresses are the founder's answer to KAT-648 §8 Q2, and the gateway's
           address comes from Terraform's outputs.
+        quiet: true
+
+    # The app's name and the MCP host's are public: on DNS, on a listener anybody reaches
+    # and on a public certificate. The operator console's is on none of them.
+    - name: Refuse a console that shares a public name
+      ansible.builtin.assert:
+        that: admin_host | lower not in [app_host | lower, mcp_host | lower]
+        fail_msg: admin_host must be a name of its own, not the app's or the MCP host's (tcm KAT-679).
         quiet: true
 
     - name: Refuse an issuer or an exposure this playbook does not know
@@ -62,7 +75,12 @@
         name: gateway
         tasks_from: edge
 
-    - name: Issue the public certificate
+    - name: Issue the certificates
       ansible.builtin.include_role:
         name: certificates
         tasks_from: issue
+
+    - name: See that the console is reached from inside alone
+      ansible.builtin.include_role:
+        name: gateway
+        tasks_from: console

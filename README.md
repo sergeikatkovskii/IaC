@@ -28,7 +28,8 @@ modules/            Reusable components. No provider block, no backend, no state
                       subnet, its model deployments, and the role the backend calls it with (KAT-650)
   customer-ai/        a stand-in for an organization's OWN AI resource, which takes a key: GPT,
                       and Claude only once Anthropic's terms are accepted (tcm KAT-667 T-009)
-  edge/               the gateway's static address, and its DNS when the zone is served here
+  edge/               the public gateway's static address, and the DNS records of the two public
+                      hosts when the zone is served here (never the operator console's)
   environment/        all of the above for one environment, plus storage-detection
   storage-detection/  KAT-417's storage logging and its three security alerts
 
@@ -40,7 +41,8 @@ envs/               Root configurations. One directory per environment = one sta
                       for tcm KAT-667's live check and destroyed after (its README)
 
 scripts/            price.py (what a plan costs a month), overlay_values.py (tcm's environment.env)
-ansible/            platform.yml: Envoy Gateway, cert-manager, the Gateway and the public certificate
+ansible/            platform.yml: Envoy Gateway, cert-manager, the public gateway and its certificate,
+                    and the operator console's gateway, which has no public address
 ```
 
 **The split is what keeps two environments honest.** A module holds *how* something
@@ -96,13 +98,36 @@ task, refuses. It is not a value that merely looks wrong.
 | Value | Where | Whose answer |
 |---|---|---|
 | `subscription_id` | **never committed**: `<root>/<name>.local.tfvars`, which `.gitignore` keeps local, read from Azure by the subscription's name | §8 Q1: staging in AZ2-NonProd, production in AZ1-TCM; each root checks `subscription_name` against it |
-| `app_host`, `mcp_host`, `admin_host` | staging (answered: `staging.katachi.io` and its `mcp.` and `admin.`) and production tfvars, `ansible/inventories/*` | the founder, §8 Q2 |
+| `app_host`, `mcp_host`, `admin_host` | staging (answered: `staging.katachi.io` and its `mcp.` and `admin.`) and production tfvars, `ansible/inventories/*` | the founder, §8 Q2; the last is a name with no public record (*The two gateways* below) |
 | `operator_ip_ranges` | **never committed**: the same `.local.tfvars`, as a bare IP (Azure Storage refuses `/32`) | the address Terraform and `secrets.yml` run from |
 | `monthly_budget` | `envs/global/<subscription>.tfvars` (staging's: 450 USD) | the founder, §8 Q7 |
 | `acme_email`, the gateway's address | `ansible/inventories/{staging,production}` | the contact for Let's Encrypt; Terraform's outputs |
 
 The database tier (B2s) and Azure's managed PostgreSQL are §8 Q3's recommendation,
 built as the default and changeable in tfvars.
+
+## The two gateways
+
+`ansible/platform.yml` makes two gateways, each served by an Envoy of its own.
+
+- **`katachi` is the public one.** It has the static address Terraform made, and it serves
+  the app and the MCP host over TLS 1.3 with a certificate from Let's Encrypt. Plain HTTP
+  only redirects, and answers the certificate's challenge.
+- **`katachi-console` serves the operator console and has no public address** (tcm KAT-679,
+  ARD-067). Its Service is a `ClusterIP`, so it costs nothing and the internet has no way to
+  it. No DNS record, public listener or public certificate names it. An operator opens it
+  with one command from tcm, `deploy/release.py console`, which goes through the cluster's
+  API under the sign-in that API already asks for.
+
+The console's certificate comes from an authority of its own, `console-ca`, made and kept in
+the cluster. That authority may sign for the console's name and for nothing else, and only
+the edge's namespace may ask it. Its certificate, never its key, is published in the
+ConfigMap `console-ca`, because an operator's machine has to trust it once. Nothing here
+gives cert-manager a right to change DNS.
+
+The playbook's last step reads the console's Service from the cluster and refuses one that
+anything outside could reach. `ansible/tests/` reads the same promises from the templates,
+with every inventory's values.
 
 ## Four rules for this repo
 
@@ -134,15 +159,19 @@ has a test that reads its committed tfvars and fails unless they are refused.
 for d in modules/* envs/*; do terraform -chdir=$d init -backend=false -lockfile=readonly && terraform -chdir=$d test; done
 python3 -m unittest discover -s scripts/tests
 cd ansible && ansible-lint --profile production platform.yml roles
+cd ansible && ./.venv/bin/python -m unittest discover -s tests    # the edge, rendered for every inventory
 ```
 
 Every module test runs against a mocked provider, so none needs a subscription.
 `.github/workflows/terraform.yml` runs the first two on every push, and never applies.
+`.github/workflows/ansible.yml` runs the last two when a playbook changes, and never runs the
+playbook itself.
 
 ## Where the reasoning lives
 
 This repo says what exists. The product docs say why:
 
 - `tcm/docs/ard/ARD-059-one-path-from-a-commit-to-a-cluster.md` — the path, and the line between Terraform, Ansible and the pipeline
+- `tcm/docs/ard/ARD-067-the-console-is-its-own-app-and-the-internet-cannot-reach-it.md` — why the operator console has a gateway of its own and no public address
 - `tcm/docs/features/PRD-015-runtime-substrate-and-scale/KAT-648-the-product-runs-somewhere/` — the feature, its plan and its open questions
 - `k8s/observability/storage-diagnostics.md` and `docs/runbooks/storage-alerts.md` (in tcm) — the storage alerts
