@@ -1,6 +1,13 @@
 # KAT-648 T-005 — the database. `random` is not mocked: the ephemeral password is
 # made locally and never leaves the run.
-mock_provider "azurerm" {}
+mock_provider "azurerm" {
+  # A setting asks for a server's ID in Azure's own shape.
+  mock_resource "azurerm_postgresql_flexible_server" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.DBforPostgreSQL/flexibleServers/katachi-test-pg"
+    }
+  }
+}
 
 variables {
   name                = "katachi-test-pg"
@@ -114,5 +121,37 @@ run "the_server_logs_connections_and_throttles_failed_sign_ins" {
   assert {
     condition     = azurerm_postgresql_flexible_server_configuration.connection_throttle.name == "connection_throttle.enable" && azurerm_postgresql_flexible_server_configuration.connection_throttle.value == "on"
     error_message = "Repeated failed sign-ins from one address are slowed."
+  }
+}
+
+# KAT-684 T-007: Azure brings a database back to a moment as a new server with a name of its
+# own. A person imports it (docs/runbooks/restore.md, in the app's repository), and from then
+# on the state says which server is ours. A plan that went by the name in the code would delete
+# the restored one, with its backups.
+run "a_server_is_made" {
+  command = apply
+}
+
+run "a_restored_server_keeps_its_own_name" {
+  command = plan
+
+  variables {
+    name = "katachi-test-pg-another"
+  }
+
+  assert {
+    condition     = azurerm_postgresql_flexible_server.this.name == "katachi-test-pg"
+    error_message = "The server the state holds is ours, whatever the code would name a new one."
+  }
+}
+
+# `terraform test` passes over this line, or it could not clean up after itself. A plan of a
+# person's obeys it. So all that can be held here is that the line is there.
+run "no_plan_may_delete_the_database" {
+  command = plan
+
+  assert {
+    condition     = can(regex("(?m)^\\s+prevent_destroy = true$", file("${path.module}/main.tf")))
+    error_message = "Azure deletes a server's backups together with the server."
   }
 }

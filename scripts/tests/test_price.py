@@ -193,17 +193,12 @@ class TheCeiling(unittest.TestCase):
 
 
 class Refusals(unittest.TestCase):
-    def test_staging_mail_is_priced_by_use_and_its_records_cost_nothing(self):
-        """KAT-648 T-005: Azure Communication Services has no monthly fee; it charges per
-        message sent, and the domain, its records, the sender and the SMTP application
-        cost nothing of their own."""
-        free = {"azurerm_email_communication_service", "azurerm_email_communication_service_domain",
-                "azurerm_communication_service_email_domain_association",
-                "azurerm_email_communication_service_domain_sender_username",
-                "azurerm_dns_txt_record", "azurerm_dns_cname_record",
-                "azuread_application", "azuread_service_principal"}
-        self.assertEqual(free - price.FREE, set())
-        self.assertIn("per message", price.USAGE["azurerm_communication_service"])
+    def test_mails_records_cost_nothing_and_nothing_of_azures_sends(self):
+        """tcm KAT-684 T-004: Amazon sends the mail, so its price is on Amazon's bill and
+        not in this one. What is left here is DNS records, which cost nothing of their own."""
+        self.assertEqual({"azurerm_dns_txt_record", "azurerm_dns_cname_record", "azurerm_dns_mx_record"} - price.FREE, set())
+        gone = [t for t in (*price.FREE, *price.USAGE) if "communication" in t or t.startswith("azuread_")]
+        self.assertEqual(gone, [])
 
     def test_the_plans_ai_costs_nothing_until_it_is_called(self):
         """KAT-650 T-001: a Foundry resource bills only for what it serves, and a Global

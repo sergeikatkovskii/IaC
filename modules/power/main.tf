@@ -1,7 +1,7 @@
 # KAT-648 T-005 — staging turned off on a schedule and on demand (the founder,
 # 2026-11-07), by .github/workflows/staging-power.yml in tcm. That job runs unattended,
-# at night, so unlike a release it cannot wait for the founder's approval; what it signs
-# in as may read, start and stop the cluster and the database server, and nothing else.
+# at night, so unlike a release nobody presses it. What it signs in as may read, start
+# and stop the cluster and the database server, and nothing else.
 # It holds no right inside the cluster or the database, reads no secret, and changes no
 # setting: the worst a stolen sign-in does is turn staging off or on.
 

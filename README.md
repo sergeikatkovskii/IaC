@@ -19,7 +19,8 @@ modules/            Reusable components. No provider block, no backend, no state
   cluster/            AKS: Entra ID and Azure RBAC, workload identity, the Key Vault CSI driver,
                       and the monitoring add-on when a workspace for container logs is named
   identities/         one identity per unit, the pipeline's, and their federated sign-ins
-  registry/           the container registry: the kubelet pulls, the pipeline pushes
+  registry/           the container registry: the kubelet pulls, the pipeline pushes, and
+                      production's pipeline reads staging's (tcm KAT-684 T-006)
   vault/              a Key Vault (used twice: the app vault, and the admin vault)
   database/           PostgreSQL Flexible Server 15, private, TLS 1.3 only
   storage/            tenant files, in KAT-417's shape, and the one role the units that do
@@ -106,6 +107,18 @@ task, refuses. It is not a value that merely looks wrong.
 The database tier (B2s) and Azure's managed PostgreSQL are §8 Q3's recommendation,
 built as the default and changeable in tfvars.
 
+## The database is never deleted from here
+
+Azure deletes a PostgreSQL server's backups with it, so `modules/database` sets `prevent_destroy`.
+A plan that would delete or replace the server stops with *Instance cannot be destroyed*. Three
+changes would: another subnet, copies in a second region, and tearing an environment down. Each
+needs that line changed by hand first, and its data moved or given up.
+
+Azure brings a database back to a moment as a new server with a name of its own. A person then
+takes the old one out of the state and imports the new one, so the state says which server is
+ours, and the name in the code is only for the first. The steps are in tcm,
+`docs/runbooks/restore.md`, part 8.
+
 ## The two gateways
 
 `ansible/platform.yml` makes two gateways, each served by an Envoy of its own.
@@ -151,7 +164,9 @@ has a test that reads its committed tfvars and fails unless they are refused.
 - **Ansible:** ansible-core and its Python dependencies come from `requirements.lock`, with every hash; the collection comes from `collections.lock`.
 - **GitHub Actions:** pinned by commit SHA, with a test that refuses a tag.
 
-**`*.tfstate` is never committed.** State can hold secrets in plaintext.
+**`*.tfstate` is never committed, and no saved plan.** State can hold secrets in plaintext, and a plan holds
+the last state too. `.gitignore` has both, and `scripts/tests/test_git_never_takes_a_plan.py` asks Git about each
+file the commands on these pages write.
 
 ## Tests
 

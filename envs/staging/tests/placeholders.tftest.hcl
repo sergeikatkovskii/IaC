@@ -18,7 +18,6 @@ mock_provider "azurerm" {
     }
   }
 }
-mock_provider "azuread" {}
 
 run "the_committed_values_cannot_be_applied" {
   command = plan
@@ -56,5 +55,44 @@ run "the_committed_shape_is_one_node_and_the_smallest_database" {
   assert {
     condition     = output.ai_deployment_capacity == 50 && output.ai_model_default == "gpt-6-luna"
     error_message = "staging's gpt-6-luna deployment takes 50 thousand tokens a minute, a few calls a minute, enough to test on (KAT-650 FR10); it costs nothing."
+  }
+}
+
+# tcm KAT-684 T-006: production's pipeline copies the images staging ran. Its id is known once
+# production is applied, and is given beside the two values that are never committed.
+run "productions_pipeline_may_read_the_images" {
+  command = plan
+
+  variables {
+    subscription_id               = "00000000-0000-0000-0000-000000000000"
+    operator_ip_ranges            = ["203.0.113.7"]
+    registry_reader_principal_ids = { production-pipeline = "44444444-4444-4444-4444-444444444444" }
+  }
+
+  assert {
+    condition     = module.katachi.registry_puller_names == tolist(["kubelet", "production-pipeline"])
+    error_message = "What staging.local.tfvars gives reaches the registry."
+  }
+}
+
+# tcm KAT-684 T-004: who sends the mail and from which address are the founder's answers
+# (2026-12-25). Amazon's three values are typed once it knows the domain.
+run "mail_comes_from_the_address_the_founder_chose" {
+  command = plan
+
+  variables {
+    subscription_id    = "00000000-0000-0000-0000-000000000000"
+    operator_ip_ranges = ["203.0.113.7"]
+    mail_dkim_values   = ["aaa111.dkim.amazonses.com", "bbb222.dkim.amazonses.com", "ccc333.dkim.amazonses.com"]
+  }
+
+  assert {
+    condition     = output.mail_from == "donotreply@staging.katachi.io" && output.smtp_host == "email-smtp.us-east-2.amazonaws.com"
+    error_message = "staging's mail comes from donotreply@staging.katachi.io, through Amazon in Ohio."
+  }
+
+  assert {
+    condition     = module.katachi.mail_written_here
+    error_message = "The records go into the zone this subscription serves."
   }
 }

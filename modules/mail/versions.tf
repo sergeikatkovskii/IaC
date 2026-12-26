@@ -9,11 +9,5 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 5.12.0"
     }
-    # KAT-648 T-005: the SMTP application is an Entra one. 3.10.0 is the newest release
-    # at least a week old on 2026-11-07.
-    azuread = {
-      source  = "hashicorp/azuread"
-      version = "~> 3.10.0"
-    }
   }
 }

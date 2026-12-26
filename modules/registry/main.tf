@@ -1,5 +1,6 @@
 # KAT-648 T-005 — the registry. An image is pushed once by the pipeline and pulled
-# by digest (ARD-059 §1). Nobody else holds either right.
+# by digest (ARD-059 §1). Staging's is also read by production's pipeline, which copies
+# what staging ran (tcm KAT-684 T-006). Nobody else holds either right.
 
 resource "azurerm_container_registry" "this" {
   name                = var.name

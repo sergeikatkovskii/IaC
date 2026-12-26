@@ -1,27 +1,27 @@
-# What the product needs to send, which IaC/scripts/overlay_values.py writes into
-# tcm's environment.env (SMTP_HOST, SMTP_USERNAME, MAIL_FROM). The password is the
-# vault's, never an output.
+# What the product needs to send, which IaC/scripts/overlay_values.py writes into tcm's
+# environment.env (SMTP_HOST, MAIL_FROM). Both are null until Amazon can send for the
+# domain. The sign-in's two halves are a person's, typed into the vault. Neither is here.
 
 output "smtp_host" {
-  description = "Azure Communication Services' SMTP host, port 587, STARTTLS."
-  value       = "smtp.azurecomm.net"
-}
-
-output "smtp_username" {
-  description = "The resource's name, the application's id and the tenant's, joined by dots (Microsoft)."
-  value       = "${azurerm_communication_service.this.name}.${azuread_application.smtp.client_id}.${data.azurerm_client_config.current.tenant_id}"
+  description = "Amazon's SMTP address in the region, port 587, STARTTLS at TLS 1.3 (tried 2026-12-25)."
+  value       = local.ready ? "email-smtp.${var.region}.amazonaws.com" : null
 }
 
 output "mail_from" {
-  value = "${azurerm_email_communication_service_domain_sender_username.this.name}@${var.domain}"
+  value = local.ready ? "${var.sender}@${var.domain}" : null
 }
 
-output "smtp_app_client_id" {
-  description = "Whose client secret is the SMTP password: the founder makes it after the apply."
-  value       = azuread_application.smtp.client_id
+output "written_here" {
+  description = "Whether the records are in a zone served here, or a person types them."
+  value       = local.written_here
 }
 
-output "email_service_name" {
-  description = "For the domain's verification, run once the zone is delegated."
-  value       = azurerm_email_communication_service.this.name
+output "records" {
+  description = "Amazon's records for the domain, each named without it."
+  value       = local.records
+}
+
+output "records_to_read" {
+  description = "The same for a person, with what to do with them."
+  value       = join("\n", concat([local.heading, ""], local.lines))
 }

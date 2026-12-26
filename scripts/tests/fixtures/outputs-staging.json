@@ -97,12 +97,7 @@
   "smtp_host": {
     "sensitive": false,
     "type": "string",
-    "value": "smtp.azurecomm.net"
-  },
-  "smtp_username": {
-    "sensitive": false,
-    "type": "string",
-    "value": "katachi-staging-mail.55555555-0000-0000-0000-000000000001.00000000-0000-0000-0000-000000000001"
+    "value": "email-smtp.us-east-2.amazonaws.com"
   },
   "storage_blob_endpoint": {
     "sensitive": false,

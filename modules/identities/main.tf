@@ -36,8 +36,9 @@ resource "azurerm_federated_identity_credential" "db_bootstrap" {
   audience                  = [local.token_audience]
 }
 
-# The pipeline: a GitHub job in this repository's environment, which waits for the
-# founder's approval, and nothing else.
+# The pipeline: a GitHub job in this repository's environment of that name, and nothing
+# else. A person starts it. Azure asks no more than that name, so GitHub is told which
+# branch may use it (tcm docs/runbooks/staging.md, production.md).
 resource "azurerm_user_assigned_identity" "pipeline" {
   name                = "${var.name_prefix}-pipeline"
   resource_group_name = var.resource_group_name

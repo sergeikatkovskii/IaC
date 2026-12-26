@@ -54,7 +54,15 @@ resource "azurerm_postgresql_flexible_server" "this" {
 
   lifecycle {
     # Azure picks the zone; a later plan must not try to move the server.
-    ignore_changes = [zone]
+    #
+    # And it brings a database back to a moment as a new server with a name of its own, which
+    # a person imports here (KAT-684 T-007, docs/runbooks/restore.md in the app's repository).
+    # So the state says which server is ours, and the name in the code is only for a new one.
+    ignore_changes = [zone, name]
+
+    # Azure deletes a server's backups with it. A change that would replace the server
+    # (another subnet, copies in a second region) stops here, and a person moves the data.
+    prevent_destroy = true
   }
 
   # The vault copy is written first. Each run makes a new ephemeral value and sends

@@ -54,21 +54,16 @@ DAYS_PER_MONTH = HOURS_PER_MONTH / 24
 FREE = frozenset({
     "azurerm_consumption_budget_subscription",
     "azurerm_dns_a_record",
-    # KAT-648 T-005: staging's mail. The services, the domain, its records, the sender
-    # and the SMTP application cost nothing of their own; sending does (USAGE).
+    # tcm KAT-684 T-004: mail's records. Amazon sends the mail and bills for it apart: 0.10
+    # USD for 1,000 messages and nothing a month (its pricing page, 2026-12-25).
     "azurerm_dns_txt_record",
     "azurerm_dns_cname_record",
-    "azurerm_email_communication_service",
-    "azurerm_email_communication_service_domain",
-    "azurerm_communication_service_email_domain_association",
-    "azurerm_email_communication_service_domain_sender_username",
+    "azurerm_dns_mx_record",
     # KAT-650 T-001: the Foundry resource bills only for what its deployments serve.
     "azurerm_cognitive_account",
     # tcm KAT-667 T-009: a project on it, which a Claude deployment is made under, bills
     # nothing of its own either.
     "azurerm_cognitive_account_project",
-    "azuread_application",
-    "azuread_service_principal",
     "azurerm_federated_identity_credential",
     "azurerm_key_vault_secret",
     # tcm KAT-661 T-004: the app logs' collection. A table bills nothing of its own
@@ -94,9 +89,6 @@ FREE = frozenset({
 })
 
 USAGE = {
-    # Azure's Retail Prices API, product "Email", 2026-11-06: 0.00025 USD per message
-    # and 0.00012 USD per megabyte sent, no monthly fee.
-    "azurerm_communication_service": "mail: 0.00025 USD per message and 0.00012 per megabyte",
     # KAT-650 T-001: Global Standard is pay-per-token (Retail Prices API, centralus,
     # 2026-11-08); reasoning tokens bill as output.
     "azurerm_cognitive_deployment": "tokens: gpt-6-luna 0.10 in and 0.50 out USD per million, no monthly fee",

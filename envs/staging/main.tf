@@ -20,8 +20,13 @@ module "katachi" {
   dns_zone_name      = var.dns_zone_name
   operator_ip_ranges = var.operator_ip_ranges
 
+  mail_domain      = var.mail_domain
+  mail_dkim_values = var.mail_dkim_values
+
   first_boot_open = var.first_boot_open
   power_schedule  = var.power_schedule
+
+  registry_reader_principal_ids = var.registry_reader_principal_ids
 
   postgres_sku_name               = var.postgres_sku_name
   postgres_admin_password_version = var.postgres_admin_password_version

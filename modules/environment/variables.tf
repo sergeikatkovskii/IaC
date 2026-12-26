@@ -67,6 +67,19 @@ variable "dns_zone_name" {
   default     = ""
 }
 
+# tcm KAT-684 T-004 (the founder, 2026-12-25): Amazon's service sends the mail.
+variable "mail_domain" {
+  type        = string
+  description = "The domain mail comes from, wherever its DNS is kept. Empty makes no mail, and then first boot makes no operator: it mails each one their link."
+  default     = ""
+}
+
+variable "mail_dkim_values" {
+  type        = list(string)
+  description = "The values of the three CNAME records Amazon shows for mail_domain, or none while it doesn't know the domain yet (modules/mail)."
+  default     = []
+}
+
 variable "operator_ip_ranges" {
   type        = list(string)
   description = "Addresses a person writes the vault's values and runs Terraform from."
@@ -201,6 +214,30 @@ variable "skip_query_validation" {
 variable "tags" {
   type    = map(string)
   default = {}
+}
+
+# tcm KAT-684 T-006: production builds nothing. Its pipeline copies the images staging ran,
+# so it may pull from staging's registry, its one right there. The id is production's own
+# output pipeline_principal_id: production is applied first, and then staging once more.
+variable "registry_reader_principal_ids" {
+  type        = map(string)
+  description = "name => object id of an identity outside this environment that may pull its images. Staging's holds production's pipeline; production's stays empty. Given in staging.local.tfvars, never committed."
+  default     = {}
+
+  validation {
+    condition     = length(var.registry_reader_principal_ids) == 0 || var.environment == "staging"
+    error_message = "Nobody outside production reads production's registry."
+  }
+
+  validation {
+    condition     = !contains(keys(var.registry_reader_principal_ids), "kubelet")
+    error_message = "kubelet is this cluster's own name in the list of who may pull: give the reader another."
+  }
+
+  validation {
+    condition     = alltrue([for id in values(var.registry_reader_principal_ids) : can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", id))])
+    error_message = "A reader is named by its object id: production's output pipeline_principal_id."
+  }
 }
 
 variable "power_schedule" {

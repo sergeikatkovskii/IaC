@@ -149,7 +149,7 @@ module "registry" {
   resource_group_name = azurerm_resource_group.this.name
   location            = var.location
   sku                 = var.registry_sku
-  pull_principal_ids  = { kubelet = module.cluster.kubelet_object_id }
+  pull_principal_ids  = merge(var.registry_reader_principal_ids, { kubelet = module.cluster.kubelet_object_id })
   push_principal_ids  = { pipeline = module.identities.pipeline_principal_id }
   tags                = local.tags
 }
@@ -263,16 +263,17 @@ module "storage_detection" {
   skip_query_validation = var.skip_query_validation
 }
 
-# KAT-648 T-005: staging's mail (§8 Q5), from the domain the zone above serves, which is
-# where Azure verifies it. An environment whose DNS lives elsewhere has none yet.
+# tcm KAT-684 T-004: mail through Amazon's service, from a domain of its own. Its records
+# go into the zone above when that is the mail domain, and are printed when it is not, so
+# an environment whose DNS is elsewhere sends mail too.
 module "mail" {
   source = "../mail"
-  count  = var.dns_zone_name == "" ? 0 : 1
+  count  = var.mail_domain == "" ? 0 : 1
 
-  name_prefix         = local.prefix
-  resource_group_name = azurerm_resource_group.this.name
-  domain              = var.dns_zone_name
+  domain              = var.mail_domain
+  dkim_values         = var.mail_dkim_values
   zone_name           = module.edge.zone_name
+  resource_group_name = azurerm_resource_group.this.name
   tags                = local.tags
 }
 

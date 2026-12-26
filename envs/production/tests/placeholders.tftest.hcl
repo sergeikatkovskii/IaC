@@ -18,7 +18,6 @@ mock_provider "azurerm" {
     }
   }
 }
-mock_provider "azuread" {}
 
 run "the_committed_values_cannot_be_applied" {
   command = plan
@@ -54,6 +53,13 @@ run "the_committed_shape_is_two_reserved_nodes_and_the_smallest_database" {
     error_message = "Two nodes, the size the reservation is bought for, and no third the reservation would not cover."
   }
 
+  # tcm KAT-684 T-006 (AC4): production's pipeline reads staging's registry, never the
+  # other way round. modules/environment refuses a reader here.
+  assert {
+    condition     = module.katachi.registry_puller_names == tolist(["kubelet"])
+    error_message = "Only production's own cluster reads production's registry."
+  }
+
   assert {
     condition     = output.postgres_max_user_connections == 35 && var.log_daily_quota_gb == 0.3
     error_message = "PostgreSQL B1ms, whose 35 connections production's pools are sized for, and logs capped at 0.3 GB a day."
@@ -62,5 +68,30 @@ run "the_committed_shape_is_two_reserved_nodes_and_the_smallest_database" {
   assert {
     condition     = output.ai_deployment_capacity == 250 && output.ai_model_default == "gpt-6-luna"
     error_message = "production's gpt-6-luna deployment takes 250 thousand tokens a minute, its subscription's whole Tier 1 pool for the model (KAT-650 FR10); it costs nothing."
+  }
+}
+
+# tcm KAT-684 T-004: who sends the mail and from which address are the founder's answers
+# (2026-12-25). Amazon's three values are typed once it knows the domain.
+run "mail_comes_from_the_address_the_founder_chose" {
+  command = plan
+
+  variables {
+    subscription_id    = "00000000-0000-0000-0000-000000000000"
+    operator_ip_ranges = ["203.0.113.7"]
+    app_host           = "app.example.test"
+    mcp_host           = "mcp.example.test"
+    admin_host         = "admin.example.test"
+    mail_dkim_values   = ["aaa111.dkim.amazonses.com", "bbb222.dkim.amazonses.com", "ccc333.dkim.amazonses.com"]
+  }
+
+  assert {
+    condition     = output.mail_from == "donotreply@katachi.io" && output.smtp_host == "email-smtp.us-east-2.amazonaws.com"
+    error_message = "production's mail comes from donotreply@katachi.io, through Amazon in Ohio."
+  }
+
+  assert {
+    condition     = !module.katachi.mail_written_here
+    error_message = "katachi.io is kept at GoDaddy: its records are printed, and none is written."
   }
 }

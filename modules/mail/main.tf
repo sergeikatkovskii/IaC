@@ -1,119 +1,108 @@
-# KAT-648 T-005 — staging's mail (§8 Q5): Azure Communication Services Email, which the
-# product reaches over SMTP with STARTTLS at TLS 1.3 (smtp.azurecomm.net:587, measured
-# 2026-11-06), so its mail code is unchanged. It sends from staging's own domain,
-# verified by the four records Azure asks for, written in the zone staging serves.
+# tcm KAT-684 T-004 — mail through Amazon's service (SES), the founder's decision of
+# 2026-12-25: Azure's own ends on 30 September 2028, and may refuse a new account.
 #
-# The SMTP password is an Entra application's client secret. Terraform makes the
-# application and its one role, and never its secret: the founder makes that after
-# the apply and writes it straight into the vault (tcm docs/runbooks/staging.md), so it
-# reaches neither the plan nor the state. Azure does attach access keys to the
-# Communication Services resource itself, and the provider reads them into the state
-# whatever this says; the state account is Entra-only, behind the operator's address.
+# Nothing of Amazon's is made here. A person makes the domain, its sender and the sender's
+# password in Amazon's console (tcm docs/runbooks/mail.md), so no key of an Amazon account
+# is ever on a computer or in the state. What is here is the DNS that lets Amazon send in
+# our name: written where the mail domain is a zone this subscription serves (staging), and
+# printed for a person to type where it is not (production's is at GoDaddy).
+#
+# None of the records is at the domain itself. The one that says who may send its mail
+# lives there, and at katachi.io it belongs to the mailboxes people read: it is not touched.
 
-data "azurerm_client_config" "current" {}
-
-resource "azurerm_email_communication_service" "this" {
-  name                = "${var.name_prefix}-email"
-  resource_group_name = var.resource_group_name
-  data_location       = var.data_location
-  tags                = var.tags
-}
-
-# No open or click tracking: a reset link must reach the reader as we wrote it.
-resource "azurerm_email_communication_service_domain" "this" {
-  name                             = var.domain
-  email_service_id                 = azurerm_email_communication_service.this.id
-  domain_management                = "CustomerManaged"
-  user_engagement_tracking_enabled = false
-  tags                             = var.tags
-}
-
-resource "azurerm_communication_service" "this" {
-  name                = "${var.name_prefix}-mail"
-  resource_group_name = var.resource_group_name
-  data_location       = var.data_location
-  tags                = var.tags
-}
-
-resource "azurerm_communication_service_email_domain_association" "this" {
-  communication_service_id = azurerm_communication_service.this.id
-  email_service_domain_id  = azurerm_email_communication_service_domain.this.id
-}
-
-resource "azurerm_email_communication_service_domain_sender_username" "this" {
-  name                    = var.sender
-  email_service_domain_id = azurerm_email_communication_service_domain.this.id
-  display_name            = var.sender_display_name
-}
-
-# The records Azure verifies the domain by, each named relative to the zone.
 locals {
-  records = azurerm_email_communication_service_domain.this.verification_records[0]
-  relative = {
-    for kind in ["domain", "spf", "dkim", "dkim2"] : kind => (
-      trimsuffix(local.records[kind][0].name, ".") == var.domain
-      ? "@"
-      : trimsuffix(trimsuffix(local.records[kind][0].name, "."), ".${var.domain}")
-    )
-  }
-}
+  # A mail that comes back goes to this name, and nothing else may use it: Amazon asks for
+  # a name that neither sends nor receives, with exactly one MX record.
+  bounce = "bounce"
 
-# Ownership and SPF both live at the domain itself: one TXT record set holds both.
-resource "azurerm_dns_txt_record" "apex" {
-  name                = local.relative["domain"]
-  zone_name           = var.zone_name
-  resource_group_name = var.resource_group_name
-  ttl                 = 3600
-  tags                = var.tags
+  ready        = length(var.dkim_values) == 3
+  written_here = var.zone_name == var.domain
 
-  record {
-    value = local.records.domain[0].value
-  }
+  # Amazon shows a name and a value for each of its three keys. Both start with the same
+  # token, so the value is typed and the name follows from it.
+  dkim = { for value in var.dkim_values : "${split(".", value)[0]}._domainkey" => value }
 
-  record {
-    value = local.records.spf[0].value
-  }
+  bounce_exchange = "feedback-smtp.${var.region}.amazonses.com"
+  bounce_spf      = "v=spf1 include:amazonses.com ~all"
 
-  lifecycle {
-    precondition {
-      condition     = local.relative["domain"] == local.relative["spf"]
-      error_message = "Azure named the ownership and SPF records differently; they cannot share one TXT record set."
-    }
-  }
+  # Nobody else sends in the name of a zone that is ours alone. At a domain kept elsewhere
+  # this record judges everybody's mail, the founder's own too: refusing starts there only
+  # when he says so.
+  dmarc = local.written_here ? "v=DMARC1; p=reject" : "v=DMARC1; p=none"
+
+  records = concat(
+    [for value in var.dkim_values : { name = "${split(".", value)[0]}._domainkey", type = "CNAME", value = value, priority = tonumber(null) }],
+    [
+      { name = local.bounce, type = "MX", value = local.bounce_exchange, priority = 10 },
+      { name = local.bounce, type = "TXT", value = local.bounce_spf, priority = tonumber(null) },
+    ],
+  )
+
+  heading = (
+    !local.ready
+    ? "Amazon's three values are not typed yet, so it can't send from ${var.domain}: make the domain there, and put them in mail_dkim_values (tcm docs/runbooks/mail.md)."
+    : local.written_here
+    ? "Written into the zone ${var.domain}. Nothing to type."
+    : "Type these where ${var.domain}'s DNS is kept. A name is without the domain."
+  )
+
+  # One line to a record: its name, its type, its value.
+  lines = concat(
+    [for r in local.records : format("%-44s %-6s %s%s", r.name, r.type, r.value, r.priority == null ? "" : "   (priority ${r.priority})")],
+    [format("%-44s %-6s %s%s", "_dmarc", "TXT", local.dmarc, local.written_here ? "" : "   (only if ${var.domain} has no _dmarc record yet)")],
+  )
 }
 
 resource "azurerm_dns_cname_record" "dkim" {
-  name                = local.relative["dkim"]
+  for_each = local.written_here ? local.dkim : {}
+
+  name                = each.key
   zone_name           = var.zone_name
   resource_group_name = var.resource_group_name
   ttl                 = 3600
-  record              = local.records.dkim[0].value
+  record              = each.value
   tags                = var.tags
 }
 
-resource "azurerm_dns_cname_record" "dkim2" {
-  name                = local.relative["dkim2"]
+resource "azurerm_dns_mx_record" "bounce" {
+  count = local.written_here ? 1 : 0
+
+  name                = local.bounce
   zone_name           = var.zone_name
   resource_group_name = var.resource_group_name
   ttl                 = 3600
-  record              = local.records.dkim2[0].value
   tags                = var.tags
+
+  record {
+    preference = 10
+    exchange   = local.bounce_exchange
+  }
 }
 
-# The SMTP application: an Entra application with no password here, and one role,
-# on its own Communication Services resource (Microsoft: SMTP authentication).
-resource "azuread_application" "smtp" {
-  display_name     = "${var.name_prefix}-smtp"
-  sign_in_audience = "AzureADMyOrg"
+resource "azurerm_dns_txt_record" "bounce" {
+  count = local.written_here ? 1 : 0
+
+  name                = local.bounce
+  zone_name           = var.zone_name
+  resource_group_name = var.resource_group_name
+  ttl                 = 3600
+  tags                = var.tags
+
+  record {
+    value = local.bounce_spf
+  }
 }
 
-resource "azuread_service_principal" "smtp" {
-  client_id = azuread_application.smtp.client_id
-}
+resource "azurerm_dns_txt_record" "dmarc" {
+  count = local.written_here ? 1 : 0
 
-resource "azurerm_role_assignment" "smtp" {
-  scope                = azurerm_communication_service.this.id
-  role_definition_name = "Communication and Email Service Owner"
-  principal_id         = azuread_service_principal.smtp.object_id
-  principal_type       = "ServicePrincipal"
+  name                = "_dmarc"
+  zone_name           = var.zone_name
+  resource_group_name = var.resource_group_name
+  ttl                 = 3600
+  tags                = var.tags
+
+  record {
+    value = local.dmarc
+  }
 }

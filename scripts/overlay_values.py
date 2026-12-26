@@ -69,11 +69,11 @@ KEYS = [
     # Among the pipeline's keys, where tcm's test expects it (KAT-418 T-003 moved it
     # up from after the mail keys).
     ("POSTGRES_SERVER_NAME", "postgres_server_name", None),
-    # KAT-648 T-005: where and as whom the product sends mail (Azure Communication
-    # Services over SMTP); tcm's k8s/components/mail puts them in backend-config. The
-    # password is the vault's, never an output.
+    # Where and as whom the product sends mail: Amazon's service (tcm KAT-684 T-004),
+    # which tcm's k8s/components/mail puts in backend-config. Its user name is Amazon's and
+    # not Terraform's: a person types it into tcm's services.env. The password is the
+    # vault's.
     ("SMTP_HOST", "smtp_host", None),
-    ("SMTP_USERNAME", "smtp_username", None),
     ("MAIL_FROM", "mail_from", None),
 ]
 
@@ -82,6 +82,11 @@ KEYS = [
 OPTIONAL_KEYS = [
     ("POWER_CLIENT_ID", "power_client_id", None),
 ]
+
+# What an empty output means, where its name alone doesn't say what to do.
+NO_MAIL = ("this environment can't send mail yet, and first boot makes no operator without it: set mail_domain and "
+           "Amazon's three mail_dkim_values in its terraform.tfvars, then apply (tcm docs/runbooks/mail.md)")
+EMPTY = {"smtp_host": NO_MAIL, "mail_from": NO_MAIL}
 
 SAFE = re.compile(r"^[A-Za-z0-9._:/@-]+$")
 PLACEHOLDER = re.compile(r"(^|[/_.-])REPLACE([/_.-]|$)")
@@ -107,7 +112,7 @@ def value_for(outputs: dict, output: str, member: str | None) -> str:
             raise Refused(f"{output} must be a positive count, not {value!r}")
         return str(value)
     if not isinstance(value, str) or value == "":
-        raise Refused(f"{output} is empty")
+        raise Refused(f"{output} is empty" + (f": {EMPTY[output]}" if output in EMPTY else ""))
     if PLACEHOLDER.search(value):
         raise Refused(f"{output} is still a REPLACE placeholder: {value!r}")
     if not SAFE.match(value):

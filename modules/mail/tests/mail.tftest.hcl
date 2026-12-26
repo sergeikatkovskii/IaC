@@ -1,122 +1,117 @@
-# KAT-648 T-005 — staging's mail (§8 Q5): Azure Communication Services Email, sent
-# over SMTP from the domain staging already serves, by an Entra application whose
-# password Terraform never holds.
-mock_provider "azurerm" {
-  mock_data "azurerm_client_config" {
-    defaults = {
-      tenant_id = "00000000-0000-0000-0000-000000000001"
-    }
-  }
-
-  mock_resource "azurerm_communication_service" {
-    override_during = plan
-    defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.Communication/communicationServices/katachi-test-mail"
-    }
-  }
-
-  mock_resource "azurerm_email_communication_service" {
-    override_during = plan
-    defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.Communication/emailServices/katachi-test-email"
-    }
-  }
-
-  # What Azure answers for a customer-managed domain: the four records it verifies.
-  mock_resource "azurerm_email_communication_service_domain" {
-    override_during = plan
-    defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.Communication/emailServices/katachi-test-email/domains/staging.example.test"
-      verification_records = [{
-        domain = [{ name = "staging.example.test", type = "TXT", value = "ms-domain-verification=0f0f", ttl = 3600 }]
-        spf    = [{ name = "staging.example.test", type = "TXT", value = "v=spf1 include:spf.protection.outlook.com -all", ttl = 3600 }]
-        dkim   = [{ name = "selector1-azurecomm-prod-net._domainkey", type = "CNAME", value = "selector1-azurecomm-prod-net._domainkey.azurecomm.net", ttl = 3600 }]
-        dkim2  = [{ name = "selector2-azurecomm-prod-net._domainkey", type = "CNAME", value = "selector2-azurecomm-prod-net._domainkey.azurecomm.net", ttl = 3600 }]
-        dmarc  = []
-      }]
-    }
-  }
-}
-
-mock_provider "azuread" {
-  mock_resource "azuread_application" {
-    override_during = plan
-    defaults = {
-      client_id = "22222222-0000-0000-0000-000000000002"
-    }
-  }
-
-  mock_resource "azuread_service_principal" {
-    override_during = plan
-    defaults = {
-      object_id = "33333333-0000-0000-0000-000000000003"
-    }
-  }
-}
+# tcm KAT-684 T-004 — mail through Amazon's service (SES), the founder's decision of
+# 2026-12-25. Nothing of Amazon's is made here: this holds the DNS records that let it
+# send in our name, and says where and as whom the product sends.
+mock_provider "azurerm" {}
 
 variables {
-  name_prefix         = "katachi-test"
-  resource_group_name = "katachi-test"
   domain              = "staging.example.test"
   zone_name           = "staging.example.test"
+  resource_group_name = "katachi-test"
+  # Amazon gives three. The part after the token differs by region and by domain.
+  dkim_values = ["aaa111.dkim.amazonses.com", "bbb222.dkim.amazonses.com", "ccc333.dkim.us-east-2.amazonses.com"]
 }
 
-run "the_domain_is_ours_and_nothing_tracks_its_readers" {
+run "the_records_go_into_the_zone_served_here" {
   command = plan
 
   assert {
-    condition     = azurerm_email_communication_service_domain.this.name == "staging.example.test" && azurerm_email_communication_service_domain.this.domain_management == "CustomerManaged"
-    error_message = "Mail is sent from staging's own domain, which we manage, never from an Azure-managed one."
+    condition = { for r in azurerm_dns_cname_record.dkim : r.name => r.record } == {
+      "aaa111._domainkey" = "aaa111.dkim.amazonses.com"
+      "bbb222._domainkey" = "bbb222.dkim.amazonses.com"
+      "ccc333._domainkey" = "ccc333.dkim.us-east-2.amazonses.com"
+    }
+    error_message = "Each of Amazon's three keys has a record named after its own token."
   }
 
   assert {
-    condition     = azurerm_email_communication_service_domain.this.user_engagement_tracking_enabled == false
-    error_message = "No open or click tracking: a reset link must not be rewritten to pass through Azure."
+    condition     = length(azurerm_dns_mx_record.bounce) == 1 && azurerm_dns_mx_record.bounce[0].name == "bounce" && [for r in azurerm_dns_mx_record.bounce[0].record : "${r.preference} ${r.exchange}"] == ["10 feedback-smtp.us-east-2.amazonses.com"]
+    error_message = "A mail that comes back goes to Amazon in the region that sent it; Amazon asks for exactly one MX record."
   }
 
   assert {
-    condition     = azurerm_email_communication_service.this.data_location == "United States" && azurerm_communication_service.this.data_location == "United States"
-    error_message = "The services keep their data where the cluster runs."
-  }
-}
-
-run "the_domain_is_proved_in_its_own_zone" {
-  command = plan
-
-  assert {
-    condition     = azurerm_dns_txt_record.apex.name == "@" && toset([for r in azurerm_dns_txt_record.apex.record : r.value]) == toset(["ms-domain-verification=0f0f", "v=spf1 include:spf.protection.outlook.com -all"])
-    error_message = "The domain's ownership and SPF records share the zone's apex, as one record set."
+    condition     = azurerm_dns_txt_record.bounce[0].name == "bounce" && [for r in azurerm_dns_txt_record.bounce[0].record : r.value] == ["v=spf1 include:amazonses.com ~all"]
+    error_message = "Amazon may send for the name mail comes back to."
   }
 
   assert {
-    condition     = azurerm_dns_cname_record.dkim.name == "selector1-azurecomm-prod-net._domainkey" && azurerm_dns_cname_record.dkim.record == "selector1-azurecomm-prod-net._domainkey.azurecomm.net"
-    error_message = "The first DKIM selector points at Azure's key."
+    condition     = azurerm_dns_txt_record.dmarc[0].name == "_dmarc" && [for r in azurerm_dns_txt_record.dmarc[0].record : r.value] == ["v=DMARC1; p=reject"]
+    error_message = "Nobody else sends in the name of a zone that is ours alone, so mail that fails the check is refused."
   }
 
   assert {
-    condition     = azurerm_dns_cname_record.dkim2.name == "selector2-azurecomm-prod-net._domainkey" && azurerm_dns_cname_record.dkim2.zone_name == "staging.example.test"
-    error_message = "The second DKIM selector is in staging's zone."
+    condition     = toset([for r in concat(values(azurerm_dns_cname_record.dkim), azurerm_dns_mx_record.bounce, azurerm_dns_txt_record.bounce, azurerm_dns_txt_record.dmarc) : r.zone_name]) == toset(["staging.example.test"])
+    error_message = "Every record is in the mail domain's own zone."
   }
 }
 
-run "the_sending_app_may_send_mail_and_holds_no_password_here" {
+# Production: katachi.io is kept at GoDaddy, and will hold the records of the mailboxes people read.
+run "where_the_dns_is_elsewhere_nothing_is_written" {
+  command = plan
+
+  variables {
+    domain    = "example.test"
+    zone_name = ""
+  }
+
+  assert {
+    condition     = length(azurerm_dns_cname_record.dkim) + length(azurerm_dns_mx_record.bounce) + length(azurerm_dns_txt_record.bounce) + length(azurerm_dns_txt_record.dmarc) == 0
+    error_message = "No record is made for a domain whose DNS is somewhere else."
+  }
+
+  assert {
+    condition = jsonencode(output.records) == jsonencode([
+      { name = "aaa111._domainkey", type = "CNAME", value = "aaa111.dkim.amazonses.com", priority = null },
+      { name = "bbb222._domainkey", type = "CNAME", value = "bbb222.dkim.amazonses.com", priority = null },
+      { name = "ccc333._domainkey", type = "CNAME", value = "ccc333.dkim.us-east-2.amazonses.com", priority = null },
+      { name = "bounce", type = "MX", value = "feedback-smtp.us-east-2.amazonses.com", priority = 10 },
+      { name = "bounce", type = "TXT", value = "v=spf1 include:amazonses.com ~all", priority = null },
+    ])
+    error_message = "Each record a person types has its name, its type and its value, and none is at the domain itself, which is for the mailboxes people read."
+  }
+
+  assert {
+    condition     = alltrue([for r in output.records : !strcontains(r.name, "example.test") && r.name != "@"])
+    error_message = "A name is written the way GoDaddy takes it: without the domain. With it, GoDaddy makes a name with the domain twice."
+  }
+
+  assert {
+    condition     = strcontains(output.records_to_read, "Type these where example.test's DNS is kept") && alltrue([for r in output.records : strcontains(output.records_to_read, r.value)])
+    error_message = "What a person reads says what to do with the records, and leaves none out."
+  }
+
+  # It judges everybody's mail at the domain, the founder's own too, so it is no part of the
+  # list, and the weakest one there is.
+  assert {
+    condition     = strcontains(output.records_to_read, "only if example.test has no _dmarc record yet") && strcontains(output.records_to_read, "v=DMARC1; p=none")
+    error_message = "The DMARC record of a domain that others send from is never replaced, and starts by refusing nothing."
+  }
+}
+
+run "a_zone_of_another_name_is_not_the_mail_domains" {
+  command = plan
+
+  variables {
+    domain    = "example.test"
+    zone_name = "app.example.test"
+  }
+
+  assert {
+    condition     = length(azurerm_dns_cname_record.dkim) + length(azurerm_dns_mx_record.bounce) + length(azurerm_dns_txt_record.bounce) + length(azurerm_dns_txt_record.dmarc) == 0
+    error_message = "Records for example.test do nothing in app.example.test's zone, so they are printed, never written there."
+  }
+
+  assert {
+    condition     = strcontains(output.records_to_read, "Type these where example.test's DNS is kept")
+    error_message = "And the person is told to type them."
+  }
+}
+
+run "written_records_are_printed_too_and_say_so" {
   command = plan
 
   assert {
-    condition     = azurerm_role_assignment.smtp.role_definition_name == "Communication and Email Service Owner" && azurerm_role_assignment.smtp.scope == azurerm_communication_service.this.id
-    error_message = "The SMTP application's one role is on its own Communication Services resource."
-  }
-
-  assert {
-    condition     = azurerm_role_assignment.smtp.principal_id == "33333333-0000-0000-0000-000000000003"
-    error_message = "The role is the application's service principal's."
-  }
-
-  # The SMTP password is the application's client secret, made after the apply and
-  # written straight into the vault, so it never reaches Terraform's state.
-  assert {
-    condition     = length(azuread_application.smtp.password) == 0
-    error_message = "Terraform makes no password for the application."
+    condition     = strcontains(output.records_to_read, "Written into the zone staging.example.test") && strcontains(output.records_to_read, "aaa111._domainkey")
+    error_message = "Nobody types a record that is there already."
   }
 }
 
@@ -124,17 +119,74 @@ run "the_product_is_told_where_and_as_whom_to_send" {
   command = plan
 
   assert {
-    condition     = output.smtp_host == "smtp.azurecomm.net"
-    error_message = "SMTP over STARTTLS at Azure's own host (checked at TLS 1.3, 2026-11-06)."
-  }
-
-  assert {
-    condition     = output.smtp_username == "katachi-test-mail.22222222-0000-0000-0000-000000000002.00000000-0000-0000-0000-000000000001"
-    error_message = "The SMTP username is the resource's name, the application's id and the tenant's, joined by dots (Microsoft)."
+    condition     = output.smtp_host == "email-smtp.us-east-2.amazonaws.com"
+    error_message = "Amazon's own address in Ohio, which takes TLS 1.3 (tried 2026-12-25)."
   }
 
   assert {
     condition     = output.mail_from == "donotreply@staging.example.test"
     error_message = "Mail comes from the domain's one sender."
   }
+}
+
+run "another_region_moves_the_host_and_the_record_together" {
+  command = plan
+
+  variables {
+    region = "eu-central-1"
+  }
+
+  assert {
+    condition     = output.smtp_host == "email-smtp.eu-central-1.amazonaws.com" && one(azurerm_dns_mx_record.bounce[0].record).exchange == "feedback-smtp.eu-central-1.amazonses.com"
+    error_message = "A mail sent in one region comes back in the same one."
+  }
+}
+
+# Before Amazon knows the domain there is nothing to sign with, and it refuses to send.
+run "until_amazons_values_are_typed_there_is_nowhere_to_send" {
+  command = plan
+
+  variables {
+    dkim_values = []
+  }
+
+  assert {
+    condition     = output.smtp_host == null && output.mail_from == null
+    error_message = "An environment Amazon can't send for says so here, not when first boot mails the operators."
+  }
+
+  assert {
+    condition     = strcontains(output.records_to_read, "Amazon's three values are not typed yet")
+    error_message = "And it says what is missing."
+  }
+}
+
+run "a_records_name_typed_for_its_value_is_refused" {
+  command = plan
+
+  variables {
+    dkim_values = ["aaa111._domainkey.staging.example.test", "bbb222.dkim.amazonses.com", "ccc333.dkim.amazonses.com"]
+  }
+
+  expect_failures = [var.dkim_values]
+}
+
+run "two_of_the_three_are_refused" {
+  command = plan
+
+  variables {
+    dkim_values = ["aaa111.dkim.amazonses.com", "bbb222.dkim.amazonses.com"]
+  }
+
+  expect_failures = [var.dkim_values]
+}
+
+run "one_typed_twice_is_refused" {
+  command = plan
+
+  variables {
+    dkim_values = ["aaa111.dkim.amazonses.com", "bbb222.dkim.amazonses.com", "bbb222.dkim.amazonses.com"]
+  }
+
+  expect_failures = [var.dkim_values]
 }

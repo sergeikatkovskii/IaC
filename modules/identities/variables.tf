@@ -48,7 +48,7 @@ variable "github_repository" {
 
 variable "github_environment" {
   type        = string
-  description = "The GitHub environment whose jobs sign in as the pipeline; the founder is its required reviewer (KAT-648 §8 Q12)."
+  description = "The GitHub environment whose jobs sign in as the pipeline. A person starts them (KAT-648 §8 Q12), and only the branch main may use it."
 
   validation {
     condition     = contains(["staging", "production"], var.github_environment)

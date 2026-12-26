@@ -67,6 +67,17 @@ variable "dns_zone_name" {
   default     = ""
 }
 
+variable "mail_domain" {
+  type        = string
+  description = "tcm KAT-684 §8 Q1: the domain mail comes from, wherever its DNS is kept."
+}
+
+variable "mail_dkim_values" {
+  type        = list(string)
+  description = "tcm KAT-684 T-004: the values of the three CNAME records Amazon shows for mail_domain, or none while it doesn't know the domain yet."
+  default     = []
+}
+
 variable "operator_ip_ranges" {
   type        = list(string)
   description = "Where a person runs Terraform and writes the vault's values from."
@@ -172,6 +183,12 @@ variable "skip_query_validation" {
   type        = bool
   description = "True on a first apply: StorageBlobLogs does not exist until the first log lands."
   default     = true
+}
+
+variable "registry_reader_principal_ids" {
+  type        = map(string)
+  description = "tcm KAT-684 T-006: who outside this environment may pull its images. Staging's holds production's pipeline, given in staging.local.tfvars; production's stays empty."
+  default     = {}
 }
 
 variable "power_schedule" {

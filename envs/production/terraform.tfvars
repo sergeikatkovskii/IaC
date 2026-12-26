@@ -15,6 +15,14 @@ mcp_host      = "REPLACE-production-mcp-host"
 admin_host    = "REPLACE-production-admin-host"
 dns_zone_name = ""
 
+# tcm KAT-684 T-004: mail comes from donotreply@katachi.io, through Amazon's service (SES,
+# Ohio): the founder's two answers of 2026-12-25. katachi.io is kept at GoDaddy, so no record
+# is written: `terraform output -raw mail_records` prints them to type there. Amazon shows
+# three CNAME records once the domain is made there: type their values here, all three (tcm
+# docs/runbooks/mail.md). They are public, as any DNS record is.
+mail_domain      = "katachi.io"
+mail_dkim_values = []
+
 operator_ip_ranges = ["REPLACE"]
 
 first_boot_open = false

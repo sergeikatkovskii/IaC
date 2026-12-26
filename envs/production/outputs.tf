@@ -143,20 +143,13 @@ output "smtp_host" {
   value = module.katachi.smtp_host
 }
 
-output "smtp_username" {
-  value = module.katachi.smtp_username
-}
-
 output "mail_from" {
   value = module.katachi.mail_from
 }
 
-output "smtp_app_client_id" {
-  value = module.katachi.smtp_app_client_id
-}
-
-output "email_service_name" {
-  value = module.katachi.email_service_name
+output "mail_records" {
+  description = "Amazon's records for the mail domain, to read: `terraform output -raw mail_records`."
+  value       = module.katachi.mail_records
 }
 
 output "postgres_server_name" {

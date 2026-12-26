@@ -44,8 +44,7 @@ CLUSTER_RESOURCE_GROUP=katachi-staging
 PIPELINE_CLIENT_ID=33333333-0000-0000-0000-000000000001
 PIPELINE_PRINCIPAL_ID=44444444-0000-0000-0000-000000000001
 POSTGRES_SERVER_NAME=katachi-staging-pg-abcde
-SMTP_HOST=smtp.azurecomm.net
-SMTP_USERNAME=katachi-staging-mail.55555555-0000-0000-0000-000000000001.00000000-0000-0000-0000-000000000001
+SMTP_HOST=email-smtp.us-east-2.amazonaws.com
 MAIL_FROM=donotreply@staging.example.test
 POWER_CLIENT_ID=66666666-0000-0000-0000-000000000001
 """
@@ -120,6 +119,24 @@ class Overlay(unittest.TestCase):
         code, out = self.run_script(outputs=outputs)
         self.assertEqual(code, 2)
         self.assertIn("key_vault_name", out)
+
+    def test_an_environment_amazon_cannot_send_for_is_refused_with_what_is_missing(self):
+        """tcm KAT-684 T-004: first boot mails each operator their link, so without mail
+        nobody can sign in. It is said here, before the files reach tcm."""
+        outputs = self.outputs()
+        outputs["smtp_host"]["value"] = None
+        outputs["mail_from"]["value"] = None
+        code, out = self.run_script(outputs=outputs)
+        self.assertEqual(code, 2)
+        self.assertIn("mail_domain", out)
+        self.assertIn("mail_dkim_values", out)
+        self.assertFalse(self.env_file.exists())
+
+    def test_the_user_name_is_not_terraforms(self):
+        """tcm KAT-684 T-004: Amazon gives it, and a person types it into tcm's own
+        services.env beside the other values copied from another service."""
+        self.assertEqual(self.run_script()[0], 0)
+        self.assertNotIn("SMTP_USERNAME", self.env_file.read_text())
 
     def test_refuses_a_unit_with_no_client_id(self):
         outputs = self.outputs()

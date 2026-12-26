@@ -18,9 +18,6 @@ mock_provider "azurerm" {
   }
 }
 
-# KAT-648 T-005: the SMTP application is an Entra one (modules/mail).
-mock_provider "azuread" {}
-
 variables {
   environment           = "staging"
   subscription_name     = "AZ2-NonProd"
@@ -172,28 +169,54 @@ run "the_cluster_runs_the_minor_it_is_given" {
   }
 }
 
-# KAT-648 T-005: staging's mail (§8 Q5) comes with its zone, because the domain it
-# sends from is verified there; an environment with no zone here has none yet.
-run "mail_comes_with_the_zone_it_is_verified_in" {
+# tcm KAT-684 T-004: mail through Amazon's service, from a domain of its own. The domain
+# used to be the zone served here, so an environment whose DNS is elsewhere had no mail.
+run "mail_from_the_zone_served_here_has_its_records_in_it" {
   command = plan
 
   variables {
-    dns_zone_name = "staging.example.test"
-    app_host      = "staging.example.test"
+    dns_zone_name    = "staging.example.test"
+    app_host         = "staging.example.test"
+    mail_domain      = "staging.example.test"
+    mail_dkim_values = ["aaa111.dkim.amazonses.com", "bbb222.dkim.amazonses.com", "ccc333.dkim.amazonses.com"]
   }
 
   assert {
-    condition     = length(module.mail) == 1 && output.smtp_host == "smtp.azurecomm.net"
-    error_message = "With a zone served here, staging sends mail through Azure Communication Services."
+    condition     = output.smtp_host == "email-smtp.us-east-2.amazonaws.com" && output.mail_from == "donotreply@staging.example.test"
+    error_message = "Where and as whom to send reach environment.env as SMTP_HOST and MAIL_FROM."
+  }
+
+  assert {
+    condition     = module.mail[0].written_here && strcontains(output.mail_records, "Written into the zone staging.example.test")
+    error_message = "With the zone here, Terraform writes the records and nobody types one."
   }
 }
 
-run "no_zone_means_no_mail_yet" {
+run "mail_from_a_domain_kept_elsewhere_prints_its_records" {
+  command = plan
+
+  variables {
+    mail_domain      = "example.test"
+    mail_dkim_values = ["aaa111.dkim.amazonses.com", "bbb222.dkim.amazonses.com", "ccc333.dkim.amazonses.com"]
+  }
+
+  assert {
+    condition     = output.mail_from == "donotreply@example.test" && !module.mail[0].written_here
+    error_message = "An environment with no zone here sends mail all the same."
+  }
+
+  assert {
+    condition     = strcontains(output.mail_records, "Type these where example.test's DNS is kept") && strcontains(output.mail_records, "aaa111._domainkey")
+    error_message = "Its records come out for a person to type."
+  }
+}
+
+run "no_mail_domain_means_no_mail" {
   command = plan
 
   assert {
-    condition     = length(module.mail) == 0 && output.smtp_host == null
-    error_message = "Without a zone there is nowhere to verify a sending domain."
+    condition     = length(module.mail) == 0 && output.smtp_host == null && output.mail_from == null && output.mail_records == null
+    error_message = "An environment with no mail domain makes no mail."
   }
 }
 
@@ -245,6 +268,67 @@ run "production_has_no_unattended_switch" {
   }
 
   expect_failures = [var.power_schedule]
+}
+
+# tcm KAT-684 T-006 (AC4): production runs the images staging ran, so its pipeline copies
+# them out of staging's registry. Reading is the one thing it may do there, and nothing of
+# staging's reaches production's.
+run "nobody_else_reads_a_registry_until_named" {
+  command = plan
+
+  assert {
+    condition     = module.registry.puller_names == tolist(["kubelet"]) && module.registry.pusher_names == tolist(["pipeline"])
+    error_message = "The cluster pulls and this environment's own pipeline pushes."
+  }
+}
+
+run "productions_pipeline_reads_stagings_registry_and_pushes_nothing" {
+  command = plan
+
+  variables {
+    registry_reader_principal_ids = { production-pipeline = "44444444-4444-4444-4444-444444444444" }
+  }
+
+  assert {
+    condition     = module.registry.puller_names == tolist(["kubelet", "production-pipeline"])
+    error_message = "The pipeline that is named reads the images."
+  }
+
+  assert {
+    condition     = module.registry.pusher_names == tolist(["pipeline"])
+    error_message = "And pushes none: only staging's own pipeline does."
+  }
+}
+
+run "nothing_outside_production_reads_its_registry" {
+  command = plan
+
+  variables {
+    environment                   = "production"
+    registry_reader_principal_ids = { staging-pipeline = "44444444-4444-4444-4444-444444444444" }
+  }
+
+  expect_failures = [var.registry_reader_principal_ids]
+}
+
+run "a_reader_cannot_take_the_clusters_place" {
+  command = plan
+
+  variables {
+    registry_reader_principal_ids = { kubelet = "44444444-4444-4444-4444-444444444444" }
+  }
+
+  expect_failures = [var.registry_reader_principal_ids]
+}
+
+run "a_reader_is_named_by_its_object_id" {
+  command = plan
+
+  variables {
+    registry_reader_principal_ids = { production-pipeline = "REPLACE" }
+  }
+
+  expect_failures = [var.registry_reader_principal_ids]
 }
 
 # KAT-418 T-003 (feature §8 Q7, the founder's "Recommendation accepted", 2026-11-07):

@@ -20,6 +20,13 @@ secrets.tfvars
 # operator's address), given with -var-file at plan and apply.
 *.local.tfvars
 
+# A saved plan, its JSON, and a state's printed outputs. A plan holds the last state too, with
+# every key in it in plain text (tcm KAT-684, 2026-12-25; scripts/tests/test_git_never_takes_a_plan.py).
+*.tfplan
+tfplan
+/envs/*/plan.json
+/envs/*/outputs.json
+
 .DS_Store
 
 # Python test runs

@@ -28,6 +28,14 @@ mcp_host      = "mcp.staging.katachi.io"
 admin_host    = "admin.staging.katachi.io"
 dns_zone_name = "staging.katachi.io"
 
+# tcm KAT-684 T-004: Amazon's service (SES, Ohio) sends the mail, the founder's decision of
+# 2026-12-25, from donotreply@ this domain. It is the zone above, so Terraform writes the
+# records. Amazon shows three CNAME records once the domain is made there: type their
+# values here, all three (tcm docs/runbooks/mail.md). They are public, as any DNS record is.
+# Without them nothing can be sent, and first boot makes no operator.
+mail_domain      = "staging.katachi.io"
+mail_dkim_values = []
+
 operator_ip_ranges = ["REPLACE"]
 
 # True only while first boot runs, then false and applied again (KAT-648 §8 Q10).
