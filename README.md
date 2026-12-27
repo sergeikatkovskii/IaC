@@ -12,13 +12,19 @@ founder's line of 2026-11-05). This repository holds the first two. Each release
 
 ```
 modules/            Reusable components. No provider block, no backend, no state.
-  network/            the virtual network, the nodes' subnet, the database's delegated subnet
+  network/            the virtual network, the nodes' subnet, the database's delegated subnet, and
+                      one each for the small machine and for Azure's Bastion
   logs/               one Log Analytics workspace, capped per day
   app-logs/           the app's standard output: a workspace and a cap of its own, Basic plan,
                       two alerts; only when collect_app_logs is on (tcm KAT-661 T-004)
-  cluster/            AKS: Entra ID and Azure RBAC, workload identity, the Key Vault CSI driver,
-                      and the monitoring add-on when a workspace for container logs is named
+  cluster/            AKS: a control address that only its own network knows (tcm KAT-688), Entra ID
+                      and Azure RBAC, workload identity, the Key Vault CSI driver, and the
+                      monitoring add-on when a workspace for container logs is named
+  way-in/             the small machine that leads to that address and nowhere else. Nobody reaches
+                      it but through a Bastion, which it takes away when nobody is left, and the
+                      part of a release that needs the cluster runs on it (tcm KAT-688, ARD-069)
   identities/         one identity per unit, the pipeline's, and their federated sign-ins
+  power/              the sign-in of staging's switch, which puts it to sleep each night
   registry/           the container registry: the kubelet pulls, the pipeline pushes, and
                       production's pipeline reads staging's (tcm KAT-684 T-006)
   vault/              a Key Vault (used twice: the app vault, and the admin vault)
@@ -31,6 +37,7 @@ modules/            Reusable components. No provider block, no backend, no state
                       and Claude only once Anthropic's terms are accepted (tcm KAT-667 T-009)
   edge/               the public gateway's static address, and the DNS records of the two public
                       hosts when the zone is served here (never the operator console's)
+  mail/               the DNS records that let Amazon send Katachi's mail (tcm KAT-684 T-004)
   environment/        all of the above for one environment, plus storage-detection
   storage-detection/  KAT-417's storage logging and its three security alerts
 
@@ -41,7 +48,9 @@ envs/               Root configurations. One directory per environment = one sta
   customer-ai/        not an environment: modules/customer-ai in a state of its own, applied
                       for tcm KAT-667's live check and destroyed after (its README)
 
-scripts/            price.py (what a plan costs a month), overlay_values.py (tcm's environment.env)
+scripts/            price.py (what a plan costs a month), overlay_values.py (tcm's environment.env),
+                    try_the_machine.py and try_the_runner.py (the small machine in a container, set up
+                    from the very document Azure gets, and asked for everything it promises)
 ansible/            platform.yml: Envoy Gateway, cert-manager, the public gateway and its certificate,
                     and the operator console's gateway, which has no public address
 ```
@@ -75,7 +84,8 @@ terraform apply tfplan          # only after he has read both
 terraform output -json > outputs.json
 python3 ../../scripts/overlay_values.py staging --outputs outputs.json
 
-# 4. The platform, by a person, dry run first.
+# 4. The platform, by a person, dry run first. Only the cluster's own network knows its control
+#    address, so this is typed in the way in: the window that tcm's `deploy/release.py inside` opens.
 cd ../../ansible && ./bootstrap.sh
 ./.venv/bin/ansible-playbook -i inventories/staging platform.yml --check --diff
 ./.venv/bin/ansible-playbook -i inventories/staging platform.yml
@@ -129,8 +139,8 @@ ours, and the name in the code is only for the first. The steps are in tcm,
 - **`katachi-console` serves the operator console and has no public address** (tcm KAT-679,
   ARD-067). Its Service is a `ClusterIP`, so it costs nothing and the internet has no way to
   it. No DNS record, public listener or public certificate names it. An operator opens it
-  with one command from tcm, `deploy/release.py console`, which goes through the cluster's
-  API under the sign-in that API already asks for.
+  with one command from tcm, `deploy/release.py console`. It goes through the way in, and then
+  through the cluster's API, under the sign-in that API already asks for.
 
 The console's certificate comes from an authority of its own, `console-ca`, made and kept in
 the cluster. That authority may sign for the console's name and for nothing else, and only
@@ -173,12 +183,15 @@ file the commands on these pages write.
 ```bash
 for d in modules/* envs/*; do terraform -chdir=$d init -backend=false -lockfile=readonly && terraform -chdir=$d test; done
 python3 -m unittest discover -s scripts/tests
+python3 scripts/try_the_machine.py && python3 scripts/try_the_runner.py    # needs Docker; about eight minutes
 cd ansible && ansible-lint --profile production platform.yml roles
 cd ansible && ./.venv/bin/python -m unittest discover -s tests    # the edge, rendered for every inventory
 ```
 
 Every module test runs against a mocked provider, so none needs a subscription.
-`.github/workflows/terraform.yml` runs the first two on every push, and never applies.
+`.github/workflows/terraform.yml` runs the first two on every push, and never applies. The third is
+for a person who changed a file in `modules/way-in`: such a change makes the machine anew at the next
+apply, and that machine is then signed up at GitHub again.
 `.github/workflows/ansible.yml` runs the last two when a playbook changes, and never runs the
 playbook itself.
 
@@ -188,5 +201,6 @@ This repo says what exists. The product docs say why:
 
 - `tcm/docs/ard/ARD-059-one-path-from-a-commit-to-a-cluster.md` — the path, and the line between Terraform, Ansible and the pipeline
 - `tcm/docs/ard/ARD-067-the-console-is-its-own-app-and-the-internet-cannot-reach-it.md` — why the operator console has a gateway of its own and no public address
+- `tcm/docs/ard/ARD-069-the-cluster-has-no-public-address.md` — why the cluster has none either, and what the small machine is for; `docs/runbooks/the-way-in.md` there is how to use it
 - `tcm/docs/features/PRD-015-runtime-substrate-and-scale/KAT-648-the-product-runs-somewhere/` — the feature, its plan and its open questions
 - `k8s/observability/storage-diagnostics.md` and `docs/runbooks/storage-alerts.md` (in tcm) — the storage alerts

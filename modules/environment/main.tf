@@ -38,6 +38,10 @@ locals {
   ai_units = ["backend"]
 
   cluster_admins = length(var.cluster_admin_object_ids) > 0 ? toset(var.cluster_admin_object_ids) : toset([data.azurerm_client_config.current.object_id])
+
+  # tcm KAT-688 §8 Q1 (the founder, 2026-12-26: "only me for now"): nobody is named, so it is
+  # whoever runs the apply.
+  way_in_admins = length(var.way_in_admin_object_ids) > 0 ? var.way_in_admin_object_ids : [data.azurerm_client_config.current.object_id]
 }
 
 # The registry, the vaults, the storage account and the server need names unique
@@ -94,6 +98,7 @@ module "cluster" {
   node_vm_size               = var.node_vm_size
   node_min_count             = var.node_min_count
   node_max_count             = var.node_max_count
+  vnet_id                    = module.network.vnet_id
   node_subnet_id             = module.network.aks_subnet_id
   log_analytics_workspace_id = module.logs.workspace_id
   container_log_workspace_id = var.collect_app_logs ? module.app_logs[0].workspace_id : null
@@ -135,6 +140,7 @@ module "identities" {
   location            = var.location
   oidc_issuer_url     = module.cluster.oidc_issuer_url
   cluster_id          = module.cluster.id
+  machine_id          = module.way_in.machine_id
   units               = local.app_units
   first_boot_open     = var.first_boot_open
   github_repository   = var.github_repository
@@ -245,6 +251,26 @@ module "edge" {
   tags                 = local.tags
 }
 
+# tcm KAT-688 T-002: the one way to the cluster's control address, which isn't on the internet.
+# A release's part in the cluster runs there too (T-005).
+module "way_in" {
+  source = "../way-in"
+
+  name_prefix           = local.prefix
+  resource_group_name   = azurerm_resource_group.this.name
+  resource_group_id     = azurerm_resource_group.this.id
+  location              = var.location
+  subnet_id             = module.network.way_in_subnet_id
+  bastion_subnet_prefix = module.network.bastion_subnet_prefix
+  cluster_subnet_prefix = module.network.aks_subnet_prefix
+  gateway_address       = module.edge.ip_address
+  control_address       = module.cluster.private_fqdn
+  admin_object_ids      = local.way_in_admins
+  github_repository     = var.github_repository
+  may_run               = var.way_in_may_run
+  tags                  = local.tags
+}
+
 module "storage_detection" {
   source = "../storage-detection"
 
@@ -278,7 +304,8 @@ module "mail" {
 }
 
 # KAT-648 T-005: staging off on a schedule and on demand (tcm .github/workflows/
-# staging-power.yml), signed in as an identity that may only read, start and stop.
+# staging-power.yml), signed in as an identity that may only read, start and stop, and remove
+# a Bastion.
 module "power" {
   source = "../power"
   count  = var.power_schedule ? 1 : 0
@@ -289,6 +316,7 @@ module "power" {
   location            = var.location
   cluster_id          = module.cluster.id
   server_id           = module.database.id
+  machine_id          = module.way_in.machine_id
   github_repository   = var.github_repository
   github_environment  = var.environment
   tags                = local.tags

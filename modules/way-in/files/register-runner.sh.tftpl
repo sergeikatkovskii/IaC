@@ -1,0 +1,38 @@
+#!/bin/bash
+# Signs this machine up at GitHub, for releases (tcm KAT-688 FR14). A person types
+# `sudo register-runner` once for each machine, and again for one that was made anew.
+set -euo pipefail
+
+if [ "$(id -u)" != 0 ]; then
+  echo "Type: sudo register-runner" >&2
+  exit 1
+fi
+cd "$${1:-/opt/releases}"
+
+echo "GitHub shows the token here, in the line that begins with ./config.sh, after --token:"
+echo "  https://github.com/${repository}/settings/actions/runners/new?arch=x64&os=linux"
+echo "It is good for an hour. What you type or paste isn't shown."
+read -rsp "The token: " token || true
+echo
+if [ -z "$token" ]; then
+  echo "No token came, so nothing was changed." >&2
+  exit 1
+fi
+
+# GitHub's runner signs up only where nothing of an earlier time is left.
+systemctl stop way-in-runner.service
+rm -f .runner .credentials .credentials_rsaparams .runner_migrated .credentials_migrated
+
+# A home for it, or it looks for its settings in root's. And the token goes by the environment:
+# everybody on a machine can read a command line.
+home=$(mktemp -d)
+trap 'rm -rf "$${home:?}"' EXIT
+chown releases: "$home"
+if ! HOME=$home ACTIONS_RUNNER_INPUT_TOKEN=$token runuser -u releases -- ./bin/Runner.Listener configure \
+  --unattended --url https://github.com/${repository} --name ${machine} --labels ${label} --no-default-labels --replace; then
+  echo "This machine isn't signed up. Ask GitHub's page for a new token, and type the same again." >&2
+  exit 1
+fi
+
+systemctl start way-in-runner.service
+echo "Signed up. It takes the jobs that ask for ${label}."

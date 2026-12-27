@@ -96,3 +96,39 @@ run "mail_comes_from_the_address_the_founder_chose" {
     error_message = "The records go into the zone this subscription serves."
   }
 }
+
+# tcm KAT-688 §8 Q1, the founder on 2026-12-26: "only me for now". A second name in this
+# environment's committed values is a second person who can open the way to its cluster.
+run "nobody_but_whoever_applies_can_open_the_way_in" {
+  command = plan
+
+  variables {
+    subscription_id    = "00000000-0000-0000-0000-000000000000"
+    operator_ip_ranges = ["203.0.113.7"]
+  }
+
+  assert {
+    condition     = output.way_in_admin_object_ids == tolist(["33333333-3333-3333-3333-333333333333"])
+    error_message = "The one who runs the apply, and nobody else."
+  }
+
+  assert {
+    condition     = output.way_in_machine == "katachi-staging-way-in" && output.way_in_network == "katachi-staging-vnet" && output.way_in_bastion == "katachi-staging-bastion"
+    error_message = "The names reach tcm's environment.env."
+  }
+}
+
+# tcm KAT-688 T-005 (FR14): which of GitHub's jobs run on the machine inside the network.
+run "only_stagings_two_workflows_run_on_its_machine" {
+  command = plan
+
+  variables {
+    subscription_id    = "00000000-0000-0000-0000-000000000000"
+    operator_ip_ranges = ["203.0.113.7"]
+  }
+
+  assert {
+    condition     = module.katachi.way_in_may_run == tolist(["sergeikatkovskii/tcm/.github/workflows/deploy.yml@refs/heads/*", "sergeikatkovskii/tcm/.github/workflows/first-boot.yml@refs/heads/*"])
+    error_message = "A release and a first boot, from any branch: staging takes what is about to be merged too (tcm's staging-power.yml stays with GitHub's machines)."
+  }
+}

@@ -1,0 +1,45 @@
+[Unit]
+Description=GitHub's runner, which takes a release's part in the cluster
+Wants=network-online.target
+After=network-online.target
+# register-runner signs it up, and this file is there from then on.
+ConditionPathExists=/opt/releases/.runner
+# GitHub can be away for a whole day.
+StartLimitIntervalSec=0
+
+[Service]
+User=releases
+WorkingDirectory=/opt/releases
+ExecStart=/opt/releases/bin/runsvc.sh
+
+# It takes one job and ends (runner.env), and starts anew. So whatever the job left is gone: its
+# programs, its folder, its home, which is in memory, and its temporary files.
+Restart=always
+RestartSec=5
+KillMode=mixed
+ExecStartPre=+/usr/bin/rm -rf --one-file-system /opt/releases/_work
+ExecStopPost=+/usr/bin/rm -rf --one-file-system /opt/releases/_work
+RuntimeDirectory=way-in-runner
+RuntimeDirectoryMode=0700
+PrivateTmp=yes
+RemoveIPC=yes
+
+# A step that wants more memory than there is fails by itself, and the release goes back.
+OOMPolicy=continue
+
+# A job has no right on this machine. The two addresses are Azure's own: the machine's sign-in,
+# which may take a Bastion away, is no release's business.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+IPAddressDeny=169.254.169.254 168.63.129.16
+InaccessiblePaths=/run/dbus
+ProtectSystem=strict
+ReadWritePaths=/opt/releases
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+
+[Install]
+WantedBy=multi-user.target

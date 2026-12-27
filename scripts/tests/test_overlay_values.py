@@ -46,13 +46,16 @@ PIPELINE_PRINCIPAL_ID=44444444-0000-0000-0000-000000000001
 POSTGRES_SERVER_NAME=katachi-staging-pg-abcde
 SMTP_HOST=email-smtp.us-east-2.amazonaws.com
 MAIL_FROM=donotreply@staging.example.test
+WAY_IN_MACHINE=katachi-staging-way-in
+WAY_IN_NETWORK=katachi-staging-vnet
+WAY_IN_BASTION=katachi-staging-bastion
 POWER_CLIENT_ID=66666666-0000-0000-0000-000000000001
 """
 
 #: KAT-418 T-003: tcm's backend/tests/test_k8s_manifests.py holds the same order in
-#: ENVIRONMENT_KEYS, PIPELINE_KEYS, MAIL_KEYS and POWER_KEYS (and STORAGE_KEYS until
-#: T-004), and fails a generated file whose keys come in any other. Neither repository
-#: can read the other's test, so a key added here is added there, in the same place.
+#: ENVIRONMENT_KEYS, PIPELINE_KEYS, MAIL_KEYS, WAY_IN_KEYS and POWER_KEYS, and fails a
+#: generated file whose keys come in any other. Neither repository can read the other's
+#: test, so a key added here is added there, in the same place.
 
 
 class Overlay(unittest.TestCase):
@@ -218,6 +221,22 @@ class Overlay(unittest.TestCase):
             self.assertEqual(code, 2, output)
             self.assertIn(output, out)
             self.assertFalse(self.env_file.exists())
+
+    def test_an_environment_without_a_way_in_is_refused(self):
+        """tcm KAT-688 T-002: with no names of the way in, every command would take the cluster for
+        one that needs none, and fail on an address it can't find."""
+        for output in ("way_in_machine", "way_in_network", "way_in_bastion"):
+            for missing in ("gone", "empty"):
+                outputs = self.outputs()
+                if missing == "gone":
+                    del outputs[output]
+                else:
+                    outputs[output]["value"] = None
+                with self.subTest(output=output, missing=missing):
+                    code, out = self.run_script(outputs=outputs)
+                    self.assertEqual(code, 2)
+                    self.assertIn(output, out)
+                    self.assertFalse(self.env_file.exists())
 
     def test_every_output_it_reads_is_declared_by_both_roots(self):
         """KAT-418 T-003: an output the script reads and an env root forgot to declare

@@ -1,0 +1,23 @@
+# How somebody signs in here, and where a connection may lead (tcm KAT-688 FR4).
+# Microsoft's own sign-in stands in /etc/ssh/sshd_config, for names with an @ in them. sshd
+# keeps the first line of each kind it reads, and it reads this file before that one.
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AuthorizedKeysFile none
+
+# To the cluster's control address and nowhere else. It takes no pattern, so this is the
+# cluster's full name, and a new cluster is a new machine.
+AllowTcpForwarding local
+PermitOpen ${leads_to}
+GatewayPorts no
+AllowAgentForwarding no
+AllowStreamLocalForwarding no
+PermitTunnel no
+X11Forwarding no
+
+# A Mac that went to sleep says nothing any more: three minutes, and its connection is gone.
+# Otherwise it would hold Bastion for as long as the Mac sleeps. Two questions a minute apart
+# may stay without an answer. The third ends it.
+ClientAliveInterval 60
+ClientAliveCountMax 2

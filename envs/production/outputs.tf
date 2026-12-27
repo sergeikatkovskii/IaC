@@ -152,6 +152,24 @@ output "mail_records" {
   value       = module.katachi.mail_records
 }
 
+# tcm KAT-688 T-002: WAY_IN_MACHINE, WAY_IN_NETWORK and WAY_IN_BASTION in tcm's environment.env.
+output "way_in_machine" {
+  value = module.katachi.way_in_machine
+}
+
+output "way_in_network" {
+  value = module.katachi.way_in_network
+}
+
+output "way_in_bastion" {
+  value = module.katachi.way_in_bastion
+}
+
+output "way_in_admin_object_ids" {
+  description = "Who may open the way to the cluster."
+  value       = module.katachi.way_in_admin_object_ids
+}
+
 output "postgres_server_name" {
   value = module.katachi.postgres_server_name
 }

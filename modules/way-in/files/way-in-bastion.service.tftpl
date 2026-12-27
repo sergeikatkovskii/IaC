@@ -1,0 +1,24 @@
+[Unit]
+Description=Takes Azure's Bastion away when nobody is connected
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/way-in/take_bastion_away.py --bastion ${bastion_id} --address ${address_id} --state /run/way-in-bastion/state.json
+TimeoutStartSec=100
+# It needs no right on this machine: it asks who is connected, and Azure.
+DynamicUser=yes
+RuntimeDirectory=way-in-bastion
+RuntimeDirectoryPreserve=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+CapabilityBoundingSet=
+# 720 looks a day that found nothing to do aren't worth a line each.
+SyslogLevel=notice
+LogLevelMax=notice

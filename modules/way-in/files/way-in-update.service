@@ -1,0 +1,15 @@
+[Unit]
+Description=This machine's updates
+Wants=network-online.target
+After=network-online.target
+# It may try as often as it has to: somebody can be connected for a whole day.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# A release that begins meanwhile waits for this lock (may-run.sh). `--close`, or a program that an
+# update starts, and that stays, would hold it for good.
+ExecStart=/usr/bin/flock --close /run/way-in-update.lock /opt/way-in/update.sh
+TimeoutStartSec=1h
+Restart=on-failure
+RestartSec=10min

@@ -7,6 +7,7 @@ variables {
   location            = "centralus"
   oidc_issuer_url     = "https://oidc.example.test/tenant/cluster/"
   cluster_id          = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.ContainerService/managedClusters/aks"
+  machine_id          = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.Compute/virtualMachines/katachi-test-way-in"
   github_repository   = "sergeikatkovskii/tcm"
   github_environment  = "staging"
 }
@@ -60,18 +61,24 @@ run "the_pipeline_signs_in_only_from_its_environment" {
 # person with setup.yml (tcm k8s/setup/<env>/release.yaml), and no Azure role at all:
 # Azure's "AKS RBAC Writer" also reads every Secret in the namespace, and cannot write
 # the custom kinds a release applies without a custom role and preview ABAC
-# conditions. Its one Azure role fetches its sign-in configuration.
-run "the_pipelines_only_azure_role_fetches_its_sign_in" {
+# conditions. One Azure role fetches its sign-in configuration. With the other it asks whether the
+# machine that its last part runs on is awake (tcm KAT-688 T-005).
+run "the_pipelines_two_azure_roles_change_nothing" {
   command = plan
 
   assert {
-    condition     = keys(azurerm_role_assignment.pipeline) == ["cluster_user"]
-    error_message = "The pipeline holds one Azure role. Its rights inside the cluster are the release Role, which a person binds (setup.yml)."
+    condition     = output.pipeline_may == tolist(["Azure Kubernetes Service Cluster User Role on aks", "Reader on katachi-test-way-in"])
+    error_message = "The pipeline holds two Azure roles, and neither can change anything. Its rights inside the cluster are the release Role, which a person binds (setup.yml)."
   }
 
   assert {
     condition     = azurerm_role_assignment.pipeline["cluster_user"].role_definition_name == "Azure Kubernetes Service Cluster User Role" && azurerm_role_assignment.pipeline["cluster_user"].scope == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.ContainerService/managedClusters/aks"
     error_message = "At cluster scope the pipeline may only fetch its sign-in configuration."
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.pipeline["machine_reader"].role_definition_name == "Reader" && azurerm_role_assignment.pipeline["machine_reader"].scope == var.machine_id
+    error_message = "It sees that one machine: it can't sign in there, start it or run anything on it."
   }
 }
 

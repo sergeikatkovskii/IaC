@@ -1,0 +1,11 @@
+[Unit]
+Description=This machine's updates, each night
+
+[Timer]
+# An hour after staging is told to sleep. Production's machine may restart until eleven.
+OnCalendar=*-*-* 08:00:00 UTC
+AccuracySec=1min
+Unit=way-in-update.service
+
+[Install]
+WantedBy=timers.target

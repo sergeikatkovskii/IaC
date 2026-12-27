@@ -26,10 +26,13 @@ resource "azurerm_role_assignment" "control_plane_operates_kubelet" {
   principal_type       = "ServicePrincipal"
 }
 
-# A user-assigned control-plane identity must be able to join the node subnet;
-# AKS grants that itself only for a system-assigned one.
-resource "azurerm_role_assignment" "control_plane_joins_subnet" {
-  scope                = var.node_subnet_id
+# A user-assigned control-plane identity must be able to join the network; AKS grants that
+# itself only for a system-assigned one. The whole network and not the nodes' subnet alone
+# (tcm KAT-688 T-001): for a private control address AKS makes an address in the network and
+# links the name's zone to it, and Microsoft asks for the right there. Wider than the nodes'
+# part by the database's subnet, Bastion's and the way-in machine's.
+resource "azurerm_role_assignment" "control_plane_joins_network" {
+  scope                = var.vnet_id
   role_definition_name = "Network Contributor"
   principal_id         = azurerm_user_assigned_identity.control_plane.principal_id
   principal_type       = "ServicePrincipal"
@@ -42,6 +45,14 @@ resource "azurerm_kubernetes_cluster" "this" {
   dns_prefix          = var.dns_prefix
   kubernetes_version  = var.kubernetes_version
   sku_tier            = var.sku_tier
+
+  # tcm KAT-688 T-001 (ARD-069): the control address is on this network alone, and only
+  # this network can look its name up. These are values and no variables, so no environment
+  # can put it on the internet again. Azure settles it when it makes the cluster: another
+  # answer later is another cluster. The way in is modules/way-in.
+  private_cluster_enabled             = true
+  private_cluster_public_fqdn_enabled = false
+  private_dns_zone_id                 = "System"
 
   # No static admin credential: everyone signs in with Entra ID, and rights inside
   # the cluster are Azure role assignments. That is what lets the pipeline's be
@@ -59,7 +70,9 @@ resource "azurerm_kubernetes_cluster" "this" {
   oidc_issuer_enabled       = true
   workload_identity_enabled = true
 
-  # Run command would let anyone with the Azure right run kubectl as the cluster.
+  # Run command would let anyone with the Azure right run kubectl as the cluster, past
+  # the network. It stays off with a private address too (ARD-069); turning it on for a
+  # repair is this line and an apply.
   run_command_enabled = false
 
   automatic_upgrade_channel    = "patch"
@@ -140,7 +153,7 @@ resource "azurerm_kubernetes_cluster" "this" {
 
   depends_on = [
     azurerm_role_assignment.control_plane_operates_kubelet,
-    azurerm_role_assignment.control_plane_joins_subnet,
+    azurerm_role_assignment.control_plane_joins_network,
   ]
 }
 

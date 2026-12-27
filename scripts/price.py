@@ -27,7 +27,8 @@ something out is worse than no total.
 **What AKS makes itself is priced with the cluster.** AKS makes a Standard load
 balancer and an outbound address in its own resource group, so no plan shows
 them, and both bill every hour, a stopped cluster included. They were left out
-until 2026-11-07, 21.90 USD a month low (KAT-648 T-005).
+until 2026-11-07, 21.90 USD a month low (KAT-648 T-005). A private control
+address is one more of them (tcm KAT-688 T-001).
 
 Exit codes: 0 priced and within the ceiling (or no ceiling given); 1 over the
 ceiling; 2 refused.
@@ -75,6 +76,12 @@ FREE = frozenset({
     "azurerm_monitor_data_collection_rule_association",
     "azurerm_monitor_action_group",
     "azurerm_monitor_diagnostic_setting",
+    # tcm KAT-688 T-002: what comes with the machine that leads to the cluster. The machine and
+    # its disk have a rule; a Bastion isn't in any plan, because a command makes it.
+    "azurerm_network_interface",
+    "azurerm_network_security_group",
+    "azurerm_subnet_network_security_group_association",
+    "azurerm_virtual_machine_extension",
     "azurerm_postgresql_flexible_server_configuration",
     "azurerm_private_dns_zone_virtual_network_link",
     "azurerm_resource_group",
@@ -203,6 +210,17 @@ def region_of(resource: Resource) -> str:
 
 # ── The rules: one per priced type ────────────────────────────────────────────
 
+def linux_hour(size: str, region: str, what: str, book: PriceBook):
+    """One hour of a Linux machine of this size, pay as you go, and its unit."""
+    return book.one(
+        f"serviceName eq 'Virtual Machines' and armRegionName eq '{region}' and armSkuName eq '{quote(size)}' and priceType eq 'Consumption'",
+        # Azure writes "Cloud Services" in one series' product and "CloudServices" in the next.
+        lambda i: "Windows" not in i["productName"] and "CloudServices" not in i["productName"].replace(" ", "")
+        and "Spot" not in i["skuName"] and "Low Priority" not in i["skuName"],
+        f"a {size} {what} (Linux, pay as you go)",
+    )
+
+
 def price_cluster(resource: Resource, book: PriceBook) -> list:
     region = region_of(resource)
     pool = resource.after["default_node_pool"][0]
@@ -211,13 +229,7 @@ def price_cluster(resource: Resource, book: PriceBook) -> list:
         fewest, most = pool["min_count"], pool["max_count"]
     else:
         fewest = most = pool["node_count"]
-    node, unit = book.one(
-        f"serviceName eq 'Virtual Machines' and armRegionName eq '{region}' and armSkuName eq '{quote(size)}' and priceType eq 'Consumption'",
-        # Azure writes "Cloud Services" in one series' product and "CloudServices" in the next.
-        lambda i: "Windows" not in i["productName"] and "CloudServices" not in i["productName"].replace(" ", "")
-        and "Spot" not in i["skuName"] and "Low Priority" not in i["skuName"],
-        f"a {size} node (Linux, pay as you go)",
-    )
+    node, unit = linux_hour(size, region, "node", book)
     charges = [Charge(resource.address, resource.type, f"{fewest}–{most} × {size} node", node, unit,
                       fewest * HOURS_PER_MONTH, most * HOURS_PER_MONTH)]
 
@@ -241,7 +253,9 @@ def aks_own_network(resource: Resource, book: PriceBook, region: str) -> list:
     a Standard load balancer, which the gateway's address sits on too, and one
     outbound address unless the profile says otherwise. Up to five rules are one
     price: the gateway's two and the way out's one are three. The data through it
-    is billed by the gigabyte, like the internet traffic nothing here prices."""
+    is billed by the gigabyte, like the internet traffic nothing here prices.
+    A cluster whose control address is private has a private endpoint in the
+    network for it, which bills by the hour too."""
     network = (resource.after.get("network_profile") or [{}])[0]
     sku = network.get("load_balancer_sku") or "standard"
     way_out = network.get("outbound_type") or "loadBalancer"
@@ -257,6 +271,15 @@ def aks_own_network(resource: Resource, book: PriceBook, region: str) -> list:
     )
     charges = [Charge(resource.address, resource.type, "AKS's own load balancer, outside the plan", hourly, unit,
                       HOURS_PER_MONTH, HOURS_PER_MONTH)]
+    if resource.after.get("private_cluster_enabled"):
+        meter = "Standard Private Endpoint"
+        hourly, unit = book.one(
+            "serviceName eq 'Virtual Network' and armRegionName eq 'Global' and productName eq 'Virtual Network Private Link' and priceType eq 'Consumption'",
+            lambda i: i["meterName"] == meter,
+            f"the control address inside the network ({meter})",
+        )
+        charges.append(Charge(resource.address, resource.type, "the control address inside the network, outside the plan",
+                              hourly, unit, HOURS_PER_MONTH, HOURS_PER_MONTH))
     profile = (network.get("load_balancer_profile") or [{}])[0]
     if profile.get("outbound_ip_address_ids") or profile.get("outbound_ip_prefix_ids"):
         return charges  # the plan makes those addresses, and they are priced there
@@ -266,6 +289,35 @@ def aks_own_network(resource: Resource, book: PriceBook, region: str) -> list:
     charges.append(Charge(resource.address, resource.type, f"{count} × AKS's own outbound address, outside the plan",
                           hourly, unit, count * HOURS_PER_MONTH, count * HOURS_PER_MONTH))
     return charges
+
+
+#: A Standard SSD is billed as the smallest of Azure's sizes that holds it (GiB, and its name).
+STANDARD_SSD = ((4, "E1"), (8, "E2"), (16, "E3"), (32, "E4"), (64, "E6"), (128, "E10"))
+
+
+def price_way_in(resource: Resource, book: PriceBook) -> list:
+    """The machine that leads to the cluster (tcm KAT-688 T-002), and its disk, which bills
+    while the machine sleeps too."""
+    region = region_of(resource)
+    size = resource.after["size"]
+    hourly, unit = linux_hour(size, region, "machine", book)
+    disk = resource.after["os_disk"][0]
+    kind, holds = disk.get("storage_account_type"), disk.get("disk_size_gb")
+    if holds is None:
+        raise Refused(f"{resource.address} has a disk of no size in the plan, so it cannot be priced")
+    billed = next(((size_gb, name) for size_gb, name in STANDARD_SSD if holds <= size_gb), None)
+    if kind != "StandardSSD_LRS" or billed is None:
+        raise Refused(f"no rule prices a {kind} disk of {holds} GiB")
+    monthly, disk_unit = book.one(
+        f"serviceName eq 'Storage' and armRegionName eq '{region}' and productName eq 'Standard SSD Managed Disks' and skuName eq '{billed[1]} LRS' and priceType eq 'Consumption'",
+        lambda i: i["meterName"] == f"{billed[1]} LRS Disk",
+        f"a Standard SSD of {billed[0]} GiB",
+    )
+    return [
+        Charge(resource.address, resource.type, f"the machine that leads to the cluster, {size}", hourly, unit,
+               HOURS_PER_MONTH, HOURS_PER_MONTH),
+        Charge(resource.address, resource.type, f"its disk, {holds} GiB billed as {billed[0]}", monthly, disk_unit, 1, 1),
+    ]
 
 
 POSTGRES_PRODUCTS = {"B": "Azure Database for PostgreSQL Flexible Server Burstable BS Series Compute"}
@@ -358,6 +410,7 @@ def price_dns_zone(meter: str):
 
 RULES = {
     "azurerm_kubernetes_cluster": price_cluster,
+    "azurerm_linux_virtual_machine": price_way_in,
     "azurerm_postgresql_flexible_server": price_postgres,
     "azurerm_container_registry": price_registry,
     "azurerm_public_ip": price_public_ip,

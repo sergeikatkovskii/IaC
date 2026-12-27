@@ -138,6 +138,12 @@ variable "cluster_admin_object_ids" {
   default     = []
 }
 
+variable "way_in_admin_object_ids" {
+  type        = list(string)
+  description = "Who may open the way to the cluster's control address (tcm KAT-688 §8 Q1). Empty: whoever runs the apply. An id is given in production.local.tfvars, never committed."
+  default     = []
+}
+
 variable "log_retention_days" {
   type    = number
   default = 30

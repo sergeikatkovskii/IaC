@@ -8,7 +8,7 @@ variable "resource_group_name" {
 
 variable "resource_group_id" {
   type        = string
-  description = "The only scope the role can be given in."
+  description = "The only scope the two roles can be given in."
 }
 
 variable "location" {
@@ -22,6 +22,11 @@ variable "cluster_id" {
 variable "server_id" {
   type        = string
   description = "The database server, started and stopped with the cluster."
+}
+
+variable "machine_id" {
+  type        = string
+  description = "The machine that leads to the cluster (modules/way-in), which sleeps when it does."
 }
 
 variable "github_repository" {

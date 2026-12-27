@@ -1,0 +1,11 @@
+[Unit]
+Description=Every two minutes: is anybody still connected?
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+# systemd puts a timer off by up to a minute otherwise.
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

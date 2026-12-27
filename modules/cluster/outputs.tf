@@ -6,6 +6,11 @@ output "name" {
   value = azurerm_kubernetes_cluster.this.name
 }
 
+output "private_fqdn" {
+  description = "The control address's name, which this network alone can look up (tcm KAT-688 T-001). The way-in machine leads there and nowhere else, and the cluster's certificate is checked by it."
+  value       = azurerm_kubernetes_cluster.this.private_fqdn
+}
+
 output "oidc_issuer_url" {
   value = azurerm_kubernetes_cluster.this.oidc_issuer_url
 }

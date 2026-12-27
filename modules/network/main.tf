@@ -47,6 +47,28 @@ resource "azurerm_subnet" "postgres" {
   }
 }
 
+# tcm KAT-688 T-002: the way in to a cluster with no public address. A command makes Azure's
+# Bastion in the first of these for each visit, and it leads to the machine in the second
+# (modules/way-in). Azure sets the first one's name and its smallest size, and lets nothing
+# else live there.
+resource "azurerm_subnet" "bastion" {
+  name                 = "AzureBastionSubnet"
+  resource_group_name  = var.resource_group_name
+  virtual_network_name = azurerm_virtual_network.this.name
+  address_prefixes     = [var.bastion_subnet_prefix]
+}
+
+# The machine goes out without an address of its own, for its updates and Azure's sign-in. A
+# new network's subnets have no way out by themselves, so this one says it. Where it may go is
+# modules/way-in's: its rules are bound to this subnet.
+resource "azurerm_subnet" "way_in" {
+  name                            = "${var.name_prefix}-way-in"
+  resource_group_name             = var.resource_group_name
+  virtual_network_name            = azurerm_virtual_network.this.name
+  address_prefixes                = [var.way_in_subnet_prefix]
+  default_outbound_access_enabled = true
+}
+
 resource "azurerm_private_dns_zone" "postgres" {
   name                = "${var.name_prefix}.private.postgres.database.azure.com"
   resource_group_name = var.resource_group_name

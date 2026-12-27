@@ -79,6 +79,16 @@ variable "node_subnet_id" {
   type = string
 }
 
+variable "vnet_id" {
+  type        = string
+  description = "The virtual network the nodes' subnet is in. The control address is made in it, by the cluster's own identity (tcm KAT-688 T-001)."
+
+  validation {
+    condition     = can(regex("(?i)/virtualNetworks/[^/]+$", var.vnet_id))
+    error_message = "vnet_id is the network's own id, not a subnet's: with the right on a subnet alone the first apply stops while it makes the control address."
+  }
+}
+
 variable "pod_cidr" {
   type        = string
   description = "Azure CNI overlay's pod range. The gateway's pods live here, so it is the product's trusted-proxy range (KAT-S9)."

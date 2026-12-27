@@ -33,10 +33,11 @@ run "the_committed_values_cannot_be_applied" {
 
 # KAT-648 T-005: the shape the founder approved for production (2026-11-07, "two
 # reserved node"): two nodes, which he reserves for a year, PostgreSQL B1ms, and logs
-# capped at 0.3 GB a day. Standard_E2as_v5 since 2026-12-09 (tcm KAT-671 T-008): 183.64
-# USD a month with the reservation, at most 208.83 with logs at the cap, AKS's own load
-# balancer and outbound address included. The two never-committed values are given here;
-# the hosts stay placeholders until production's are answered.
+# capped at 0.3 GB a day. Standard_E2as_v5 since 2026-12-09 (tcm KAT-671 T-008). With the
+# reservation it is 201.08 USD a month, at most 226.27 with logs at the cap: AKS's own load
+# balancer and outbound address are in it, and the way in (tcm KAT-688, 17.44). The two
+# never-committed values are given here; the hosts stay placeholders until production's are
+# answered.
 run "the_committed_shape_is_two_reserved_nodes_and_the_smallest_database" {
   command = plan
 
@@ -93,5 +94,47 @@ run "mail_comes_from_the_address_the_founder_chose" {
   assert {
     condition     = !module.katachi.mail_written_here
     error_message = "katachi.io is kept at GoDaddy: its records are printed, and none is written."
+  }
+}
+
+# tcm KAT-688 §8 Q1, the founder on 2026-12-26: "only me for now". A second name in this
+# environment's committed values is a second person who can open the way to its cluster.
+run "nobody_but_whoever_applies_can_open_the_way_in" {
+  command = plan
+
+  variables {
+    subscription_id    = "00000000-0000-0000-0000-000000000000"
+    operator_ip_ranges = ["203.0.113.7"]
+    app_host           = "app.example.test"
+    mcp_host           = "mcp.example.test"
+    admin_host         = "admin.example.test"
+  }
+
+  assert {
+    condition     = output.way_in_admin_object_ids == tolist(["33333333-3333-3333-3333-333333333333"])
+    error_message = "The one who runs the apply, and nobody else."
+  }
+
+  assert {
+    condition     = output.way_in_machine == "katachi-production-way-in" && output.way_in_network == "katachi-production-vnet" && output.way_in_bastion == "katachi-production-bastion"
+    error_message = "The names reach tcm's environment.env."
+  }
+}
+
+# tcm KAT-688 T-005 (FR14): which of GitHub's jobs run on the machine inside the network.
+run "only_productions_two_workflows_run_on_its_machine" {
+  command = plan
+
+  variables {
+    subscription_id    = "00000000-0000-0000-0000-000000000000"
+    operator_ip_ranges = ["203.0.113.7"]
+    app_host           = "app.example.test"
+    mcp_host           = "mcp.example.test"
+    admin_host         = "admin.example.test"
+  }
+
+  assert {
+    condition     = module.katachi.way_in_may_run == tolist(["sergeikatkovskii/tcm/.github/workflows/release-production.yml@refs/heads/main", "sergeikatkovskii/tcm/.github/workflows/first-boot-production.yml@refs/heads/main"])
+    error_message = "A release and a first boot, from main and from nothing else, staging's own among it."
   }
 }

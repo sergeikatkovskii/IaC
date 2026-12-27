@@ -37,6 +37,11 @@ module "katachi" {
   node_min_count           = var.node_min_count
   node_max_count           = var.node_max_count
   cluster_admin_object_ids = var.cluster_admin_object_ids
+  way_in_admin_object_ids  = var.way_in_admin_object_ids
+
+  # tcm KAT-688 FR14. Not values to choose for an apply, so they are here and not in
+  # terraform.tfvars: they say which of tcm's workflows release to staging.
+  way_in_may_run = ["deploy.yml@refs/heads/*", "first-boot.yml@refs/heads/*"]
 
   log_retention_days = var.log_retention_days
   log_daily_quota_gb = var.log_daily_quota_gb

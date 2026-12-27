@@ -31,6 +31,18 @@ variable "postgres_subnet_prefix" {
   default     = "10.40.8.0/24"
 }
 
+variable "bastion_subnet_prefix" {
+  type        = string
+  description = "Azure's Bastion, while there is one (tcm KAT-688). /26 is the smallest Azure takes."
+  default     = "10.40.9.0/26"
+}
+
+variable "way_in_subnet_prefix" {
+  type        = string
+  description = "The one machine that Bastion leads to (tcm KAT-688)."
+  default     = "10.40.9.64/28"
+}
+
 variable "tags" {
   type    = map(string)
   default = {}

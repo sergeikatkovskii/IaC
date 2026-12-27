@@ -55,14 +55,16 @@ resource "azurerm_federated_identity_credential" "pipeline" {
 }
 
 # The pipeline's Azure roles, all of them. At cluster scope it may only fetch its
-# sign-in configuration. Inside the cluster it holds the one release Role, which a
+# sign-in configuration, and on the machine that a release's last part runs on it may only see
+# whether that is awake (tcm KAT-688 T-005). Inside the cluster it holds the one release Role, which a
 # person binds to this identity with setup.yml (tcm k8s/setup/<env>/release.yaml), and
 # no Azure role: "AKS RBAC Writer" also reads every Secret in the namespace, and cannot
 # write the custom kinds a release applies (routes, certificates, provider classes)
 # without a custom role and preview ABAC conditions (KAT-648 T-005, ARD-059 §8).
 locals {
   pipeline_roles = {
-    cluster_user = { scope = var.cluster_id, role = "Azure Kubernetes Service Cluster User Role" }
+    cluster_user   = { scope = var.cluster_id, role = "Azure Kubernetes Service Cluster User Role" }
+    machine_reader = { scope = var.machine_id, role = "Reader" }
   }
 }
 

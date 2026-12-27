@@ -5,25 +5,11 @@
 # database's connection, checkpoint and throttle settings (AZU-0019, AZU-0021, AZU-0024).
 #
 # To keep another, add it here with a statement a reviewer can disagree with; to undo
-# one, delete it and change the code. The two that wait on the founder expire, so the
-# scan fails again until he decides.
+# one, delete it and change the code. Two were here about the cluster's control address
+# (AZU-0041, AZU-0065) and expired on 2026-12-07. The founder decided on 2026-12-26: it is
+# private now (tcm KAT-688, ARD-069), so neither is found any more.
 
 misconfigurations:
-  # The founder's decision, open since 2026-11-07. The API server answers any address
-  # because the pipeline runs on GitHub's hosted runners, whose addresses are not a
-  # fixed set; every request still needs an Entra sign-in (local accounts are off),
-  # and the pipeline holds only the release Role. Closing it means larger runners with
-  # static addresses (a paid GitHub plan), a runner of our own in Azure, or releasing
-  # through `az aks command invoke`.
-  - id: AZU-0041
-    paths: ["modules/cluster/main.tf"]
-    statement: "public API server, Entra sign-in only: GitHub's hosted runners have no fixed addresses; the founder's decision (KAT-648 T-005)"
-    expired_at: 2026-12-07
-  - id: AZU-0065
-    paths: ["modules/cluster/main.tf"]
-    statement: "not a private cluster, for the same reason as AZU-0041; the founder's decision (KAT-648 T-005)"
-    expired_at: 2026-12-07
-
   # The control plane's audit logs go to Log Analytics by a diagnostic setting
   # (modules/cluster). The monitoring add-on is off until the founder turns
   # collect_app_logs on (tcm KAT-661 T-004), and then it sends only tcm-system's

@@ -129,5 +129,20 @@
       "scheduler": "11111111-0000-0000-0000-000000000003",
       "worker": "11111111-0000-0000-0000-000000000002"
     }
+  },
+  "way_in_bastion": {
+    "sensitive": false,
+    "type": "string",
+    "value": "katachi-staging-bastion"
+  },
+  "way_in_machine": {
+    "sensitive": false,
+    "type": "string",
+    "value": "katachi-staging-way-in"
+  },
+  "way_in_network": {
+    "sensitive": false,
+    "type": "string",
+    "value": "katachi-staging-vnet"
   }
 }

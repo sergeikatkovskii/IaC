@@ -1,0 +1,9 @@
+[Unit]
+Description=This machine's updates, after each start
+
+[Timer]
+OnBootSec=2min
+Unit=way-in-update.service
+
+[Install]
+WantedBy=timers.target

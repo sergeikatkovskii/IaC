@@ -8,6 +8,7 @@ variables {
   location                   = "centralus"
   dns_prefix                 = "katachi-test"
   tenant_id                  = "00000000-0000-0000-0000-000000000001"
+  vnet_id                    = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.Network/virtualNetworks/vnet"
   node_subnet_id             = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.Network/virtualNetworks/vnet/subnets/aks"
   log_analytics_workspace_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.OperationalInsights/workspaces/logs"
 }
@@ -26,6 +27,33 @@ run "local_accounts_are_off_and_rights_come_from_entra" {
   }
 }
 
+# tcm KAT-688 T-001 (ARD-069): the control address is what kubectl, a release and the
+# console's tunnel go through. Azure puts it on the internet unless told otherwise, and
+# settles it when it makes the cluster. No variable of this module can say otherwise.
+run "the_control_address_is_on_the_network_alone" {
+  command = plan
+
+  assert {
+    condition     = azurerm_kubernetes_cluster.this.private_cluster_enabled == true
+    error_message = "The cluster's control address has to be private: whoever reaches it with a stolen sign-in runs everything in the cluster."
+  }
+
+  assert {
+    condition     = azurerm_kubernetes_cluster.this.private_cluster_public_fqdn_enabled == false
+    error_message = "And have no public name beside it, which would tell the internet that it is there and which address it has inside."
+  }
+
+  assert {
+    condition     = azurerm_kubernetes_cluster.this.private_dns_zone_id == "System"
+    error_message = "Azure keeps the address's name, in a zone of its own that only this network can look up: the address may change when a stopped cluster starts, and the name does not."
+  }
+
+  assert {
+    condition     = azurerm_kubernetes_cluster.this.run_command_enabled == false
+    error_message = "Run command would be a second way into the cluster, past the network, for anyone with the right on it in Azure."
+  }
+}
+
 run "the_cluster_pulls_images_as_its_own_kubelet_identity" {
   command = plan
 
@@ -38,10 +66,47 @@ run "the_cluster_pulls_images_as_its_own_kubelet_identity" {
     condition     = azurerm_role_assignment.control_plane_operates_kubelet.role_definition_name == "Managed Identity Operator"
     error_message = "AKS needs its control-plane identity to operate the kubelet identity."
   }
+}
+
+# tcm KAT-688 T-001: with a private control address AKS makes an address in the network and
+# links the name's zone to it, as this identity. Microsoft asks for the right on the whole
+# network then; on the nodes' subnet alone, the first apply would have stopped.
+run "the_clusters_identity_may_join_its_whole_network" {
+  command = plan
 
   assert {
-    condition     = azurerm_role_assignment.control_plane_joins_subnet.role_definition_name == "Network Contributor" && azurerm_role_assignment.control_plane_joins_subnet.scope == var.node_subnet_id
-    error_message = "A user-assigned control-plane identity needs Network Contributor on the node subnet; AKS does not grant it."
+    condition     = azurerm_role_assignment.control_plane_joins_network.role_definition_name == "Network Contributor" && azurerm_role_assignment.control_plane_joins_network.scope == var.vnet_id
+    error_message = "A cluster identity of our own needs Network Contributor on the virtual network for a private control address; AKS grants none by itself."
+  }
+}
+
+run "a_subnet_is_no_network" {
+  command = plan
+
+  variables {
+    vnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.Network/virtualNetworks/vnet/subnets/aks"
+  }
+
+  expect_failures = [var.vnet_id]
+}
+
+# What a machine inside the network has to know (modules/way-in): the name the control
+# address has there, which is also the name its certificate is checked by.
+run "the_control_addresss_name_comes_out" {
+  command = plan
+
+  override_resource {
+    target          = azurerm_kubernetes_cluster.this
+    override_during = plan
+    values = {
+      id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.ContainerService/managedClusters/katachi-test-aks"
+      private_fqdn = "katachi-test-abcd1234.00000000-0000-0000-0000-000000000002.privatelink.centralus.azmk8s.io"
+    }
+  }
+
+  assert {
+    condition     = output.private_fqdn == "katachi-test-abcd1234.00000000-0000-0000-0000-000000000002.privatelink.centralus.azmk8s.io"
+    error_message = "private_fqdn is the control address's name inside the network, as Azure gives it."
   }
 }
 

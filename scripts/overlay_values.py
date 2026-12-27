@@ -75,6 +75,12 @@ KEYS = [
     # vault's.
     ("SMTP_HOST", "smtp_host", None),
     ("MAIL_FROM", "mail_from", None),
+    # tcm KAT-688 T-002: the way to the cluster's control address, which isn't on the
+    # internet. deploy/way_in.py makes a Bastion by the last name in the network of the
+    # second, and goes through the machine; staging's schedule turns the machine off.
+    ("WAY_IN_MACHINE", "way_in_machine", None),
+    ("WAY_IN_NETWORK", "way_in_network", None),
+    ("WAY_IN_BASTION", "way_in_bastion", None),
 ]
 
 # Written only where Terraform made the thing: an environment with no schedule has no

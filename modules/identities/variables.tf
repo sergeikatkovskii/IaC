@@ -19,6 +19,11 @@ variable "cluster_id" {
   type = string
 }
 
+variable "machine_id" {
+  type        = string
+  description = "The machine inside the network that a release's last part runs on (tcm KAT-688)."
+}
+
 variable "namespace" {
   type    = string
   default = "tcm-system"

@@ -167,6 +167,29 @@ output "mail_written_here" {
   value = one(module.mail[*].written_here)
 }
 
+# tcm KAT-688 T-002: how a command on the Mac finds its way to the cluster (WAY_IN_*).
+output "way_in_machine" {
+  value = module.way_in.machine_name
+}
+
+output "way_in_network" {
+  value = module.network.vnet_name
+}
+
+output "way_in_bastion" {
+  value = module.way_in.bastion_name
+}
+
+output "way_in_admin_object_ids" {
+  description = "Who may open the way in, held by each root's tests."
+  value       = module.way_in.admin_object_ids
+}
+
+output "way_in_may_run" {
+  description = "Which of GitHub's jobs run on that machine, held by each root's tests."
+  value       = module.way_in.may_run
+}
+
 output "postgres_server_name" {
   value = module.database.name
 }

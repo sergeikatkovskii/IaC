@@ -147,6 +147,17 @@ variable "cluster_admin_object_ids" {
   default     = []
 }
 
+variable "way_in_admin_object_ids" {
+  type        = list(string)
+  description = "Who may sign in to the machine that leads to the cluster's control address, and so open the operator console (tcm KAT-688). Empty: whoever runs the apply. A name here is the founder's call."
+  default     = []
+}
+
+variable "way_in_may_run" {
+  type        = list(string)
+  description = "Which workflows of the repository run their part in the cluster on that machine, and from which branch: `deploy.yml@refs/heads/*`. A star for the branch is any branch."
+}
+
 variable "registry_sku" {
   type    = string
   default = "Basic"
@@ -242,7 +253,7 @@ variable "registry_reader_principal_ids" {
 
 variable "power_schedule" {
   type        = bool
-  description = "KAT-648 T-005: staging is turned off on a schedule and on demand, by a sign-in that may only read, start and stop its cluster and database (modules/power). Never production."
+  description = "KAT-648 T-005: staging is turned off on a schedule and on demand, by a sign-in that may only read, start and stop its cluster, database and way in, and remove a Bastion (modules/power). Never production."
   default     = false
 
   validation {

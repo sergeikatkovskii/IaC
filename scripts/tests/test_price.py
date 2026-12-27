@@ -1,7 +1,7 @@
 """KAT-648 T-005 Step 5 — price.py, against a recorded plan and recorded prices.
 
 No test here touches the network: the prices are the Retail Prices API's answers
-recorded on 2026-11-05, and the load balancer's on 2026-11-07
+recorded on 2026-11-05, and others later, each with its day
 (fixtures/prices-centralus.json), and urlopen is replaced by one that fails the
 test if it is called.
 """
@@ -38,6 +38,9 @@ LOGS_GB = 2.76         # Analytics Logs Data Ingestion, the paid tier
 BASIC_GB = 0.615       # Basic Logs Data Ingestion, recorded 2026-11-24 (tcm KAT-661 T-004)
 PRIVATE_ZONE = 0.5     # Private Zone, the first-25 tier
 LB = 0.025             # Standard Included LB Rules and Outbound Rules (Global), recorded 2026-11-07
+ENDPOINT = 0.01        # Standard Private Endpoint (Global), recorded 2026-12-26 (tcm KAT-688)
+WAY_IN = 0.0106        # Standard_B2ats_v2, Linux, pay as you go, recorded the same day
+WAY_IN_DISK = 2.40     # E4 LRS Disk, a month: the machine's 30 GiB are billed as 32
 
 # KAT-648 T-005: what AKS makes in its own resource group, which no plan shows: a
 # Standard load balancer and one outbound address (outbound_type = "loadBalancer").
@@ -172,6 +175,71 @@ class WhatAksMakesItself(unittest.TestCase):
                 self.assertIn(value, out)
 
 
+class TheControlAddress(unittest.TestCase):
+    """tcm KAT-688 T-001: a cluster whose control address is on its network alone has a
+    private endpoint there. AKS makes it in its own resource group, so no plan shows it,
+    and it bills every hour, a stopped cluster included, as the load balancer does."""
+
+    def endpoints(self, private):
+        plan = recorded_plan()
+        if private is not None:
+            cluster_of(plan)["change"]["after"]["private_cluster_enabled"] = private
+        code, out = run(["--json"], plan)
+        self.assertEqual(code, 0, out)
+        report = json.loads(out)
+        return report, [c for c in report["charges"] if "control address" in c["label"]]
+
+    def test_a_private_cluster_pays_for_its_own_address(self):
+        report, [address] = self.endpoints(True)
+        self.assertEqual((address["monthly"], address["monthly_max"]), (round(HOURS * ENDPOINT, 2),) * 2)  # 7.30
+        self.assertEqual(report["monthly_minimum"], round(MINIMUM + HOURS * ENDPOINT, 2))
+        self.assertEqual(report["monthly_maximum"], round(MAXIMUM + HOURS * ENDPOINT, 2))
+
+    def test_a_public_cluster_pays_for_none(self):
+        for private in (False, None):
+            with self.subTest(private=private):
+                report, addresses = self.endpoints(private)
+                self.assertEqual(addresses, [])
+                self.assertEqual(report["monthly_minimum"], MINIMUM)
+
+
+class TheWayIn(unittest.TestCase):
+    """tcm KAT-688 T-002: the small machine that leads to the cluster's control address."""
+
+    def plan(self, **disk):
+        text = (HERE.parents[1] / "modules" / "way-in" / "main.tf").read_text()
+        [size] = re.findall(r'^\s*size\s*=\s*"([^"]+)"', text, re.M)
+        plan = recorded_plan()
+        plan["resource_changes"].append({
+            "address": "module.katachi.module.way_in.azurerm_linux_virtual_machine.this",
+            "mode": "managed", "type": "azurerm_linux_virtual_machine",
+            "change": {"actions": ["create"], "after": {
+                "location": "centralus", "size": size,
+                "os_disk": [{"storage_account_type": "StandardSSD_LRS", "disk_size_gb": 30, **disk}],
+            }},
+        })
+        return plan
+
+    def test_the_machine_and_its_disk_are_priced(self):
+        code, out = run(["--json"], self.plan())
+        self.assertEqual(code, 0, out)
+        report = json.loads(out)
+        ours = {c["label"]: c["monthly"] for c in report["charges"] if c["type"] == "azurerm_linux_virtual_machine"}
+        self.assertEqual(ours, {"the machine that leads to the cluster, Standard_B2ats_v2": 7.74,
+                                "its disk, 30 GiB billed as 32": 2.40})
+        self.assertEqual(report["monthly_minimum"], round(MINIMUM + HOURS * WAY_IN + WAY_IN_DISK, 2))
+        self.assertEqual(report["monthly_maximum"], round(MAXIMUM + HOURS * WAY_IN + WAY_IN_DISK, 2))
+
+    def test_a_disk_no_rule_prices_is_refused(self):
+        for disk, said in (({"storage_account_type": "Premium_LRS"}, "Premium_LRS"),
+                           ({"disk_size_gb": 4096}, "4096"),
+                           ({"disk_size_gb": None}, "no size")):
+            with self.subTest(disk=disk):
+                code, out = run([], self.plan(**disk))
+                self.assertEqual(code, 2, out)
+                self.assertIn(said, out)
+
+
 class TheCeiling(unittest.TestCase):
     def test_over_the_ceiling_fails(self):
         code, out = run(["--ceiling", "100"])
@@ -303,6 +371,18 @@ class Refusals(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("azapi_resource (Microsoft.Compute/virtualMachines)", out)
 
+    def test_every_type_this_repository_makes_is_accounted_for(self):
+        """Or the founder's first plan with a new one is refused, on the day it is needed."""
+        makes = {}
+        for path in sorted((HERE.parents[1]).glob("modules/*/*.tf")) + sorted((HERE.parents[1]).glob("envs/*/*.tf")):
+            for kind in re.findall(r'^resource "([a-z0-9_]+)"', path.read_text(), re.M):
+                makes.setdefault(kind, path)
+        self.assertIn("azurerm_kubernetes_cluster", makes)
+        # azapi_resource is judged by the Azure type it makes, in the two tests above.
+        missing = {kind: str(path.relative_to(HERE.parents[1])) for kind, path in makes.items()
+                   if kind != "azapi_resource" and not price.known(price.Resource("x", kind, {}))}
+        self.assertEqual(missing, {})
+
     def test_an_unknown_resource_type_is_refused_by_name(self):
         plan = recorded_plan()
         plan["resource_changes"].append({"address": "azurerm_redis_cache.surprise", "mode": "managed", "type": "azurerm_redis_cache",
@@ -329,7 +409,7 @@ class Refusals(unittest.TestCase):
 
     def test_two_different_prices_for_one_charge_are_refused(self):
         prices = json.loads(PRICES.read_text())
-        key = next(k for k in prices["responses"] if k.startswith("serviceName eq 'Virtual Network'"))
+        [key] = [k for k in prices["responses"] if "productName eq 'IP Addresses'" in k]
         twin = copy.deepcopy(next(i for i in prices["responses"][key] if i["meterName"] == "Standard IPv4 Static Public IP"))
         twin["retailPrice"] = 0.5
         prices["responses"][key].append(twin)

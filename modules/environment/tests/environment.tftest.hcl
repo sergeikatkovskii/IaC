@@ -29,6 +29,7 @@ variables {
   operator_ip_ranges    = ["203.0.113.7"]
   alert_email_receivers = { oncall = "ops@example.test" }
   ai_capacity           = 50
+  way_in_may_run        = ["deploy.yml@refs/heads/*"]
 }
 
 run "the_values_the_overlay_needs_come_out" {
@@ -169,8 +170,142 @@ run "the_cluster_runs_the_minor_it_is_given" {
   }
 }
 
+# tcm KAT-688 T-001: the cluster's identity gets its right on the network itself. The ids are
+# known at plan here, so modules/cluster's own check of vnet_id judges what it is handed.
+run "the_cluster_is_handed_its_network_and_not_a_part_of_it" {
+  command = plan
+
+  override_resource {
+    target          = module.network.azurerm_virtual_network.this
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.Network/virtualNetworks/katachi-staging-vnet"
+    }
+  }
+
+  override_resource {
+    target          = module.network.azurerm_subnet.aks
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.Network/virtualNetworks/katachi-staging-vnet/subnets/aks-nodes"
+    }
+  }
+
+  assert {
+    condition     = module.network.vnet_id != module.network.aks_subnet_id
+    error_message = "The network and the nodes' part of it are two ids."
+  }
+}
+
 # tcm KAT-684 T-004: mail through Amazon's service, from a domain of its own. The domain
 # used to be the zone served here, so an environment whose DNS is elsewhere had no mail.
+run "the_way_in_leads_to_this_environments_control_address" {
+  command = plan
+
+  override_resource {
+    target          = module.cluster.azurerm_kubernetes_cluster.this
+    override_during = plan
+    values = {
+      id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.ContainerService/managedClusters/katachi-staging-aks"
+      fqdn         = "katachi-staging-abcd1234.hcp.centralus.azmk8s.io"
+      private_fqdn = "katachi-staging-abcd1234.00000000-0000-0000-0000-000000000002.privatelink.centralus.azmk8s.io"
+    }
+  }
+
+  override_resource {
+    target          = module.edge.azurerm_public_ip.gateway
+    override_during = plan
+    values = {
+      id         = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.Network/publicIPAddresses/katachi-staging-gateway"
+      ip_address = "203.0.113.10"
+    }
+  }
+
+  assert {
+    condition     = module.way_in.leads_to == "katachi-staging-abcd1234.00000000-0000-0000-0000-000000000002.privatelink.centralus.azmk8s.io:443"
+    error_message = "This environment's own control address, by its private name."
+  }
+
+  assert {
+    condition = module.way_in.lets_through == tolist([
+      "in 22 from 10.40.9.0/26",
+      "out 443 to 10.40.0.0/22",
+      "out 80 to 203.0.113.10",
+      "out 443 to Internet",
+    ])
+    error_message = "Bastion's subnet in; the nodes' subnet, our own gateway and the internet out."
+  }
+}
+
+run "the_way_ins_names_come_out" {
+  command = plan
+
+  assert {
+    condition     = output.way_in_machine == "katachi-staging-way-in" && output.way_in_network == "katachi-staging-vnet" && output.way_in_bastion == "katachi-staging-bastion"
+    error_message = "A command on the Mac finds the machine and makes a Bastion by these (tcm's environment.env, WAY_IN_*)."
+  }
+}
+
+# tcm KAT-688 §8 Q1, answered 2026-12-26: "only me for now".
+run "whoever_applies_is_the_only_one_who_may_sign_in" {
+  command = plan
+
+  assert {
+    condition     = output.way_in_admin_object_ids == tolist(["33333333-3333-3333-3333-333333333333"])
+    error_message = "Nobody was named, so it is the one who runs the apply."
+  }
+}
+
+run "the_ones_who_are_named_may_sign_in" {
+  command = plan
+
+  variables {
+    way_in_admin_object_ids = ["66666666-6666-6666-6666-666666666666"]
+  }
+
+  assert {
+    condition     = output.way_in_admin_object_ids == tolist(["66666666-6666-6666-6666-666666666666"])
+    error_message = "They, and nobody by having run the apply."
+  }
+}
+
+# tcm KAT-688 T-005: a release's part in the cluster runs on that machine.
+run "the_machine_takes_this_environments_workflows_from_this_repository" {
+  command = plan
+
+  assert {
+    condition     = output.way_in_may_run == tolist(["sergeikatkovskii/tcm/.github/workflows/deploy.yml@refs/heads/*"])
+    error_message = "The ones this environment names, in the repository whose jobs sign in as its pipeline."
+  }
+}
+
+run "the_pipeline_can_ask_whether_the_machine_is_awake" {
+  command = plan
+
+  override_resource {
+    target          = module.way_in.azurerm_linux_virtual_machine.this
+    override_during = plan
+    values = {
+      id       = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.Compute/virtualMachines/katachi-staging-way-in"
+      identity = { principal_id = "44444444-4444-4444-4444-444444444444" }
+    }
+  }
+
+  override_resource {
+    target          = module.cluster.azurerm_kubernetes_cluster.this
+    override_during = plan
+    values = {
+      id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.ContainerService/managedClusters/katachi-staging-aks"
+      private_fqdn = "katachi-staging-abcd1234.00000000-0000-0000-0000-000000000002.privatelink.centralus.azmk8s.io"
+    }
+  }
+
+  assert {
+    condition     = module.identities.pipeline_may == tolist(["Azure Kubernetes Service Cluster User Role on katachi-staging-aks", "Reader on katachi-staging-way-in"])
+    error_message = "Of this environment's own cluster and machine."
+  }
+}
+
 run "mail_from_the_zone_served_here_has_its_records_in_it" {
   command = plan
 
@@ -253,9 +388,40 @@ run "staging_can_be_turned_off_on_a_schedule" {
     power_schedule = true
   }
 
+  override_resource {
+    target          = module.cluster.azurerm_kubernetes_cluster.this
+    override_during = plan
+    values = {
+      id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.ContainerService/managedClusters/katachi-staging-aks"
+      private_fqdn = "katachi-staging-abcd1234.00000000-0000-0000-0000-000000000002.privatelink.centralus.azmk8s.io"
+    }
+  }
+
+  override_resource {
+    target          = module.database.azurerm_postgresql_flexible_server.this
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.DBforPostgreSQL/flexibleServers/katachi-staging-pg"
+    }
+  }
+
+  override_resource {
+    target          = module.way_in.azurerm_linux_virtual_machine.this
+    override_during = plan
+    values = {
+      id       = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-test/providers/Microsoft.Compute/virtualMachines/katachi-staging-way-in"
+      identity = { principal_id = "44444444-4444-4444-4444-444444444444" }
+    }
+  }
+
   assert {
     condition     = length(module.power) == 1
     error_message = "Staging gets the switch its schedule signs in as."
+  }
+
+  assert {
+    condition     = tolist([for id in module.power[0].turns_off : basename(id)]) == tolist(["katachi-staging-aks", "katachi-staging-pg", "katachi-staging-way-in"])
+    error_message = "Its cluster, its database and the machine that leads to the cluster (tcm KAT-688 T-003): what costs money by the hour."
   }
 }
 

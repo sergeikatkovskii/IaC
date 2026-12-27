@@ -39,3 +39,43 @@ run "the_database_name_resolves_privately" {
     error_message = "Nothing should register itself into the database's zone."
   }
 }
+
+# tcm KAT-688 T-002: the way in. Azure's Bastion lives in a subnet of its own, by a name and a
+# size Azure sets, and the machine it leads to in the one after it.
+run "bastion_has_the_subnet_azure_asks_for" {
+  command = plan
+
+  assert {
+    condition     = azurerm_subnet.bastion.name == "AzureBastionSubnet"
+    error_message = "Azure makes a Bastion only in a subnet with exactly this name."
+  }
+
+  assert {
+    condition     = tonumber(split("/", one(azurerm_subnet.bastion.address_prefixes))[1]) <= 26
+    error_message = "Azure makes no Bastion in a subnet smaller than /26."
+  }
+
+  assert {
+    condition     = output.bastion_subnet_prefix == one(azurerm_subnet.bastion.address_prefixes) && output.aks_subnet_prefix == one(azurerm_subnet.aks.address_prefixes)
+    error_message = "The machine's rules name these two ranges, so they have to be the real ones."
+  }
+}
+
+run "the_machines_subnet_may_go_out" {
+  command = plan
+
+  assert {
+    condition     = azurerm_subnet.way_in.default_outbound_access_enabled == true
+    error_message = "The machine has no address of its own, and a new network's subnets have no way out unless they say so: without it there are no updates and no sign-in."
+  }
+
+  assert {
+    condition     = length(setintersection(toset(azurerm_subnet.way_in.address_prefixes), toset(concat(azurerm_subnet.aks.address_prefixes, azurerm_subnet.postgres.address_prefixes, azurerm_subnet.bastion.address_prefixes)))) == 0
+    error_message = "The machine is in nobody else's subnet: its rules are its subnet's."
+  }
+
+  assert {
+    condition     = length(azurerm_subnet.way_in.service_endpoint) == 0 && length(azurerm_subnet.bastion.service_endpoint) == 0
+    error_message = "Neither subnet reaches a vault, the files or the AI: those admit the nodes' subnet alone."
+  }
+}

@@ -14,3 +14,8 @@ output "pipeline_client_id" {
 output "pipeline_principal_id" {
   value = azurerm_user_assigned_identity.pipeline.principal_id
 }
+
+output "pipeline_may" {
+  description = "The pipeline's Azure roles, and on what. Held by modules/environment's tests."
+  value       = tolist([for r in azurerm_role_assignment.pipeline : "${r.role_definition_name} on ${basename(r.scope)}"])
+}
