@@ -142,6 +142,12 @@ ours, and the name in the code is only for the first. The steps are in tcm,
   with one command from tcm, `deploy/release.py console`. It goes through the way in, and then
   through the cluster's API, under the sign-in that API already asks for.
 
+**Each writes one short line for a request** (tcm KAT-689): when it came, from which network
+address, the answer's number, and why the gateway itself refused it. Envoy's own default also
+writes the page's whole address, where a mailed link has its secret, and the browser. The log
+isn't off, because it's how a person sees where an attack comes from. Nothing collects it. How
+to read it: tcm's `docs/runbooks/app-logs.md`.
+
 The console's certificate comes from an authority of its own, `console-ca`, made and kept in
 the cluster. That authority may sign for the console's name and for nothing else, and only
 the edge's namespace may ask it. Its certificate, never its key, is published in the

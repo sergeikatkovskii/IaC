@@ -149,6 +149,29 @@ class Edge:
         for proxy in (o for o in objects if o["kind"] == "EnvoyProxy"):
             self.assertEqual(proxy["spec"]["backendTLS"], {"minVersion": "1.3"}, proxy["metadata"]["name"])
 
+    def test_the_public_gateway_is_told_the_visitors_own_address(self):
+        """With `Cluster`, a node hands a visitor on under its own address. Then the log would
+        name nobody, and the app's limits would count all its visitors as one (tcm KAT-690)."""
+        service = named(self.objects, "EnvoyProxy", PUBLIC)["spec"]["provider"]["kubernetes"]["envoyService"]
+        self.assertEqual(service["externalTrafficPolicy"], "Local")
+
+    # ── what is written down of a visit ─────────────────────────────────────
+
+    def test_a_line_of_either_log_holds_when_from_where_and_the_answer_alone(self):
+        """Envoy's own default writes the whole address of the page, where a mailed link has its
+        secret, and the visitor's browser. The privacy page says neither is written down, and
+        tcm's `scripts/subprocessors.py` reads this list for it (tcm KAT-689 T-003)."""
+        proxies = [o for o in self.objects if o["kind"] == "EnvoyProxy"]
+        self.assertEqual(len(proxies), 2)
+        for proxy in proxies:
+            self.assertEqual(proxy["spec"].get("telemetry"), {"accessLog": {"settings": [{
+                "format": {"type": "JSON", "json": {
+                    "start_time": "%START_TIME%",
+                    "downstream_remote_address": "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%",
+                    "response_code": "%RESPONSE_CODE%",
+                    "response_flags": "%RESPONSE_FLAGS%"}},
+                "sinks": [{"type": "File", "file": {"path": "/dev/stdout"}}]}]}}, proxy["metadata"]["name"])
+
     # ── its certificate ─────────────────────────────────────────────────────
 
     def test_the_consoles_authority_can_vouch_for_the_console_alone(self):

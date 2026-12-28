@@ -13,6 +13,14 @@ metadata:
 # balancer on the static address Terraform made. Local keeps the client's own
 # address, so each per-IP cap is per IP (KAT-S9). And TLS 1.3 towards every
 # upstream (ARD-043): Envoy's own default floor there is TLS 1.2.
+#
+# And what is written down of a visit: when it came, from which network address, and the
+# answer (tcm KAT-689 T-003). Envoy's own default is 24 fields. One is the page's whole
+# address, where a mailed link has its secret, and another is the browser. The log isn't off,
+# because nothing else has the network address of every visit, and that is how a person sees
+# where an attack comes from. Nothing collects it: it stays on the node, and goes with the
+# pod or the node. A field more is a sentence more on the privacy page: tests/test_edge.py
+# holds this list, and tcm's scripts/subprocessors.py reads it for that page.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: EnvoyProxy
 metadata:
@@ -21,6 +29,20 @@ metadata:
 spec:
   backendTLS:
     minVersion: "1.3"
+  telemetry:
+    accessLog:
+      settings:
+        - format:
+            type: JSON
+            json:
+              start_time: "%START_TIME%"
+              downstream_remote_address: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+              response_code: "%RESPONSE_CODE%"
+              response_flags: "%RESPONSE_FLAGS%"
+          sinks:
+            - type: File
+              file:
+                path: /dev/stdout
   provider:
     type: Kubernetes
     kubernetes:
@@ -134,10 +156,10 @@ spec:
 ---
 # The operator console's gateway (tcm KAT-679 T-009, ARD-067). A Gateway of this class
 # gets the class's Envoy settings, which are the public load balancer, unless it names
-# its own; and its own replace the class's whole, so TLS 1.3 towards the pods is said
-# here again. ClusterIP: an address only the cluster has. An operator reaches it through
-# the cluster's API, under the sign-in that API already asks for (tcm's
-# deploy/release.py console). One person uses it, so one small Envoy serves it.
+# its own; and its own replace the class's whole, so TLS 1.3 towards the pods and the short
+# line of the log are said here again. ClusterIP: an address only the cluster has. An
+# operator reaches it through the cluster's API, under the sign-in that API already asks for
+# (tcm's deploy/release.py console). One person uses it, so one small Envoy serves it.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: EnvoyProxy
 metadata:
@@ -146,6 +168,20 @@ metadata:
 spec:
   backendTLS:
     minVersion: "1.3"
+  telemetry:
+    accessLog:
+      settings:
+        - format:
+            type: JSON
+            json:
+              start_time: "%START_TIME%"
+              downstream_remote_address: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+              response_code: "%RESPONSE_CODE%"
+              response_flags: "%RESPONSE_FLAGS%"
+          sinks:
+            - type: File
+              file:
+                path: /dev/stdout
   provider:
     type: Kubernetes
     kubernetes:
