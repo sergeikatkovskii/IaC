@@ -1,0 +1,13 @@
+---
+# tcm KAT-695 (ARD-070): how each environment's gateway is reached. Customers come to
+# production from the internet, and staging is for us alone: "not reacheable for the enternet"
+# (the founder, 2026-12-28). It is here and in no inventory, because Ansible lets a role's vars
+# win over an inventory's: a wrong word there can't put staging on the internet.
+#
+#   public     Azure's load balancer, on the address Terraform made
+#   private    Azure's load balancer, on an address inside the network
+#   node-port  a port of the node, as minikube has it
+gateway_exposures:
+  local: node-port
+  staging: private
+  production: public

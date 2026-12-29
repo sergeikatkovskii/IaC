@@ -54,6 +54,10 @@ output "pod_cidr" {
   value = module.katachi.pod_cidr
 }
 
+output "database_cidr" {
+  value = module.katachi.database_cidr
+}
+
 output "gateway_ip_name" {
   value = module.katachi.gateway_ip_name
 }
@@ -66,8 +70,43 @@ output "gateway_ip_address" {
   value = module.katachi.gateway_ip_address
 }
 
+output "gateway_address" {
+  description = "Where the gateway answers inside the network (tcm KAT-695). Null where it is on the internet."
+  value       = module.katachi.gateway_address
+}
+
+output "gateway_subnet_name" {
+  description = "The part of the network that address is in. Null with it."
+  value       = module.katachi.gateway_subnet_name
+}
+
+# tcm KAT-695 T-008: DOOR and DOOR_SITE in tcm's environment.env. Null on production, which has none.
+output "door" {
+  description = "A visitor's door: the group it is made in, its identity, and its part of the network, by one name."
+  value       = module.katachi.door
+}
+
+output "door_site" {
+  description = "What its web app is called while there is one."
+  value       = module.katachi.door_site
+}
+
 output "dns_name_servers" {
   value = module.katachi.dns_name_servers
+}
+
+# tcm KAT-695 T-002: ACME_ZONE and CERT_MANAGER_CLIENT_ID in tcm's environment.env.
+output "acme_zone_name" {
+  value = module.katachi.acme_zone_name
+}
+
+output "cert_manager_client_id" {
+  value = module.katachi.cert_manager_client_id
+}
+
+output "acme_records" {
+  description = "What leads from our names to the certificates' zone, to read: `terraform output -raw acme_records`."
+  value       = module.katachi.acme_records
 }
 
 output "app_host" {

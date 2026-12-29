@@ -54,6 +54,7 @@ variables {
   bastion_subnet_prefix = "10.40.9.0/26"
   cluster_subnet_prefix = "10.40.0.0/22"
   gateway_address       = "203.0.113.10"
+  public_gateway        = true
   control_address       = "katachi-test-abc12345.22222222-0000-0000-0000-000000000001.privatelink.centralus.azmk8s.io"
   admin_object_ids      = ["33333333-3333-3333-3333-333333333333"]
   github_repository     = "somebody/something"
@@ -98,14 +99,14 @@ run "it_goes_out_to_three_places" {
 
   assert {
     condition = toset([for r in azurerm_network_security_group.this.security_rule :
-      "${r.priority} ${r.access} ${r.protocol} ${r.source_address_prefix}:${r.source_port_range} > ${r.destination_address_prefix}:${r.destination_port_range}" if r.direction == "Outbound"
+      "${r.priority} ${r.access} ${r.protocol} ${r.source_address_prefix}:${r.source_port_range} > ${r.destination_address_prefix}:${r.destination_port_range != null ? r.destination_port_range : join(" and ", r.destination_port_ranges)}" if r.direction == "Outbound"
       ]) == toset([
       "100 Allow Tcp *:* > 10.40.0.0/22:443",
-      "110 Allow Tcp *:* > 203.0.113.10:80",
+      "110 Allow Tcp *:* > 203.0.113.10:443 and 80",
       "120 Allow Tcp *:* > Internet:443",
       "4096 Deny * *:* > *:*",
     ])
-    error_message = "The control address, the public gateway's port 80 (a release asks whether it leads to HTTPS), and the internet over HTTPS. Never the database, and never plain HTTP to anybody else."
+    error_message = "The control address, our own gateway (a release asks it, and whether its port 80 leads to HTTPS), and the internet over HTTPS. Never the database, and never plain HTTP to anybody else."
   }
 }
 
@@ -128,12 +129,33 @@ run "nobody_signs_in_with_a_password_or_a_key" {
   }
 }
 
-run "it_leads_to_the_control_address_alone" {
+run "on_production_it_leads_to_the_control_address_alone" {
   command = plan
 
   assert {
     condition     = [for line in split("\n", local.files["/etc/ssh/sshd_config.d/10-way-in.conf"].text) : line if startswith(line, "PermitOpen")] == ["PermitOpen katachi-test-abc12345.22222222-0000-0000-0000-000000000001.privatelink.centralus.azmk8s.io:443"]
-    error_message = "A connection through the machine ends at the cluster's control address and nowhere else."
+    error_message = "A connection through the machine ends at the cluster's control address and nowhere else. The app is on the internet, and needs no way in."
+  }
+}
+
+# tcm KAT-695 T-004 (ARD-070 §5): the app of staging isn't on the internet, so whoever opens it
+# goes through this machine.
+run "where_the_gateway_is_private_it_leads_there_too" {
+  command = plan
+
+  variables {
+    public_gateway  = false
+    gateway_address = "10.40.9.84"
+  }
+
+  assert {
+    condition     = [for line in split("\n", local.files["/etc/ssh/sshd_config.d/10-way-in.conf"].text) : line if startswith(line, "PermitOpen")] == ["PermitOpen katachi-test-abc12345.22222222-0000-0000-0000-000000000001.privatelink.centralus.azmk8s.io:443 10.40.9.84:443"]
+    error_message = "Two places, each written out: sshd takes no pattern here. Plain HTTP isn't one of them."
+  }
+
+  assert {
+    condition     = [for r in azurerm_network_security_group.this.security_rule : [r.destination_address_prefix, r.destination_port_ranges] if r.priority == 110] == [["10.40.9.84", toset(["80", "443"])]]
+    error_message = "And the machine may go there."
   }
 }
 

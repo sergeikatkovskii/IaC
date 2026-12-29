@@ -67,6 +67,16 @@ variable "dns_zone_name" {
   default     = ""
 }
 
+variable "acme_zone_name" {
+  type        = string
+  description = "tcm KAT-695 T-002: the small zone that proves the gateway's certificate, one step below the hosts' domain. It holds nothing else."
+
+  validation {
+    condition     = !can(regex("(^|[/_.-])REPLACE([/_.-]|$)", var.acme_zone_name))
+    error_message = "acme_zone_name is still a placeholder: it is acme. and the domain of the founder's answer to KAT-648 §8 Q2."
+  }
+}
+
 variable "mail_domain" {
   type        = string
   description = "tcm KAT-684 §8 Q1: the domain mail comes from, wherever its DNS is kept."

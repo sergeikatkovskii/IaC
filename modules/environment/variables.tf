@@ -67,6 +67,12 @@ variable "dns_zone_name" {
   default     = ""
 }
 
+# tcm KAT-695 T-002 (ARD-070 §3).
+variable "acme_zone_name" {
+  type        = string
+  description = "The small zone that proves the gateway's certificate, one step below the hosts' domain, e.g. acme.staging.katachi.io. It holds nothing else (modules/acme)."
+}
+
 # tcm KAT-684 T-004 (the founder, 2026-12-25): Amazon's service sends the mail.
 variable "mail_domain" {
   type        = string
@@ -241,8 +247,8 @@ variable "registry_reader_principal_ids" {
   }
 
   validation {
-    condition     = !contains(keys(var.registry_reader_principal_ids), "kubelet")
-    error_message = "kubelet is this cluster's own name in the list of who may pull: give the reader another."
+    condition     = length(setintersection(keys(var.registry_reader_principal_ids), ["kubelet", "a-visitors-door"])) == 0
+    error_message = "kubelet and a-visitors-door are this environment's own names in the list of who may pull: give the reader another."
   }
 
   validation {

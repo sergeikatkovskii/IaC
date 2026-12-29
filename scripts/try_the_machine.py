@@ -21,20 +21,24 @@ import sys
 import threading
 import time
 
-from practice_machine import UBUNTU_AMD64, Machine, docker, for_this_processor, image, until
+from practice_machine import UBUNTU_AMD64, Machine, docker, for_this_processor, from_terraform, image, until
 
 FOUNDER = "founder@katachi.test"
 SOMEBODY = "somebody@katachi.test"
+STAGINGS_GATEWAY = "10.40.9.84"
+SIGN_IN_FILE = "/etc/ssh/sshd_config.d/10-way-in.conf"
 
 # What answers on the machine, each with its name: the control address, another port there, another
-# address, and a socket. And a web server that is behind on TLS on purpose, for the machine to refuse.
+# address, staging's gateway on both of its ports, and a socket. And a web server that is behind on
+# TLS on purpose, for the machine to refuse.
 LISTENERS = """\
 import http.server, os, socket, socketserver, ssl, threading
 def answer(s, name):
     while True:
         c, _ = s.accept()
         c.sendall(name.encode()); c.close()
-places = [("127.0.0.2", 443, "the control address"), ("127.0.0.2", 8443, "another port"), ("127.0.0.4", 443, "another address")]
+places = [("127.0.0.2", 443, "the control address"), ("127.0.0.2", 8443, "another port"), ("127.0.0.4", 443, "another address"),
+          ("10.40.9.84", 443, "the gateway"), ("10.40.9.84", 80, "plain HTTP")]
 for host, port, name in places:
     threading.Thread(target=answer, args=(socket.create_server((host, port)), name)).start()
 s = socket.socket(socket.AF_UNIX); s.bind("/run/practice.sock"); os.chmod("/run/practice.sock", 0o666); s.listen()
@@ -121,8 +125,8 @@ def it_is_made(machine):
         machine.run("/opt/way-in/update.sh", "/no-restart")
         newest = machine.run("sh", "-c", "apt-cache madison aadsshlogin | awk 'NR == 1 { print $3 }'").stdout.strip()
         expect(before != newest == version(), (before, version(), newest))
-        seen = machine.run("cat", "/etc/ssh/sshd_config.d/10-way-in.conf").stdout
-        expect(seen == machine.gets["files"]["/etc/ssh/sshd_config.d/10-way-in.conf"]["text"], seen)
+        seen = machine.run("cat", SIGN_IN_FILE).stdout
+        expect(seen == machine.gets["files"][SIGN_IN_FILE]["text"], seen)
         more(f"{before} became {newest}")
 
 
@@ -131,7 +135,7 @@ def it_is_made(machine):
 def what_sshd_says(machine):
     with promise("Every line of the sign-in file counts, for the person Microsoft lets in too") as more:
         machine.run("sshd", "-t")
-        text = machine.gets["files"]["/etc/ssh/sshd_config.d/10-way-in.conf"]["text"]
+        text = machine.gets["files"][SIGN_IN_FILE]["text"]
         lines = [line.split(None, 1) for line in text.splitlines() if line and not line.startswith("#")]
         for person in (FOUNDER, "local", "root"):
             seen = machine.run("sshd", "-T", "-C", f"user={person},host=x,addr=10.40.9.5").stdout.splitlines()
@@ -170,6 +174,9 @@ def attempts(machine, agent):
         ("somebody Azure names", says(), "in, ", True),
         ("the control address", says("-W", f"{control}:443"), "the control address", True),
         ("the control address, from a port here", through(f"{control}:443"), "the control address", True),
+        ("the app's gateway", says("-W", f"{STAGINGS_GATEWAY}:443"), "the gateway", True),
+        ("the app's gateway, from a port here", through(f"{STAGINGS_GATEWAY}:443"), "the gateway", True),
+        ("the app's gateway by plain HTTP", says("-W", f"{STAGINGS_GATEWAY}:80"), "plain HTTP", False),
         ("a password", says("-o", "PreferredAuthentications=password", "-o", "BatchMode=no", person="local", env=ask), "in, ", False),
         ("a key", says(person="local", key=local), "in, ", False),
         ("root's key", says(person="root", key=local), "in, ", False),
@@ -205,6 +212,7 @@ def who_gets_in(machine):
     machine.new_key("another")
     for home in ("/root", "/home/local"):
         machine.put(f"{home}/.ssh/authorized_keys", (folder / "local.pub").read_text(), mode=0o644)
+    machine.run("ip", "address", "add", f"{STAGINGS_GATEWAY}/32", "dev", "lo")
     machine.put("/opt/practice/listeners.py", LISTENERS)
     machine.run("systemd-run", "--quiet", "--collect", "--unit=practice-listeners", "python3", "/opt/practice/listeners.py")
 
@@ -231,7 +239,7 @@ def who_gets_in(machine):
                 seen.update(zip((a[0] for a in rest), pool.map(outcome, rest)))
             return seen
 
-        with promise("The founder gets in, and to the control address; nobody and nothing else does") as more:
+        with promise("The founder gets in, to the control address and to the app; nobody and nothing else does") as more:
             seen = all_of_them()
             wrong = [words for words, _, _, through in tried if seen[words] != bool(through)]
             expect(not wrong, wrong)
@@ -246,6 +254,19 @@ def who_gets_in(machine):
             wrong = [words for words, _, _, through in tried if seen[words] != (through is not None)]
             expect(not wrong, wrong)
             more(f"{sum(t is False for *_, t in tried)} of them")
+
+        # The app of production is on the internet, so there nobody has to go to it through the machine.
+        with promise("With production's sign-in file a connection leads to the control address alone"):
+            def signs_in_by(text):
+                machine.put(SIGN_IN_FILE, text)
+                machine.run("systemctl", "restart", "ssh")
+
+            signs_in_by(from_terraform()["files"][SIGN_IN_FILE]["text"])
+            try:
+                seen = {a[0]: outcome(a) for a in tried if a[0] in ("the control address", "the app's gateway")}
+            finally:
+                signs_in_by(machine.gets["files"][SIGN_IN_FILE]["text"])
+            expect(seen == {"the control address": True, "the app's gateway": False}, seen)
     finally:
         agent.terminate()
         agent.wait()
@@ -439,7 +460,7 @@ def main():
 
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         beside = [] if given.no_waiting else [pool.submit(a_mac_that_went_to_sleep)]
-        with Machine() as machine:
+        with Machine(private_gateway=STAGINGS_GATEWAY) as machine:
             it_is_made(machine)
             beside.append(pool.submit(the_exact_lists, machine))
             machine.azure()

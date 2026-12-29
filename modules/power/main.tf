@@ -2,7 +2,8 @@
 # 2026-11-07), by .github/workflows/staging-power.yml in tcm. That job runs unattended,
 # at night, so unlike a release nobody presses it. What it signs in as may read, start
 # and stop the cluster, the database server and the machine that leads to the cluster, and
-# see and remove a Bastion (tcm KAT-688 T-003), and nothing else.
+# see and remove a Bastion (tcm KAT-688 T-003), and nothing else. The right to take a visitor's
+# door away is modules/door's to give (tcm KAT-695 T-008).
 # It holds no right inside the cluster, the database or the machine, reads no secret, and
 # changes no setting: the worst a stolen sign-in does is turn staging off or on, and close
 # the way in while somebody uses it.

@@ -7,11 +7,8 @@ app_host: app.katachi.test
 mcp_host: mcp.katachi.test
 admin_host: admin.katachi.test
 
-# A local CA: nothing outside the laptop can reach an ACME challenge.
+# A local CA: no public one signs for a name that the public DNS doesn't have.
 public_issuer: katachi-local-ca
 acme_email: ""
 
-gateway_service_type: NodePort
-gateway_ip_name: ""
-gateway_ip_resource_group: ""
 envoy_replicas: 1

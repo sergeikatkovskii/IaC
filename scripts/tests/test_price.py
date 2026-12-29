@@ -203,6 +203,38 @@ class TheControlAddress(unittest.TestCase):
                 self.assertEqual(report["monthly_minimum"], MINIMUM)
 
 
+class ThePrivateGateway(unittest.TestCase):
+    """tcm KAT-695 T-001: for a Service with a private address AKS makes a second load balancer,
+    in its own resource group. No plan shows it, and it bills while the cluster is stopped."""
+
+    #: As modules/network makes it: a rename there has to reach the price.
+    NAME = "gateway"
+
+    def report(self, private: bool) -> tuple[dict, list]:
+        self.assertIn(f'resource "azurerm_subnet" "{self.NAME}" {{', (HERE.parents[1] / "modules/network/main.tf").read_text())
+        plan = recorded_plan()
+        plan["resource_changes"].append({
+            "address": f"module.katachi.module.network.azurerm_subnet.{self.NAME + '[0]' if private else 'way_in'}",
+            "mode": "managed", "type": "azurerm_subnet", "change": {"actions": ["create"], "after": {"name": "x"}}})
+        code, out = run(["--json"], plan)
+        self.assertEqual(code, 0, out)
+        report = json.loads(out)
+        return report, [c for c in report["charges"] if "load balancer" in c["label"]]
+
+    def test_a_private_gateway_pays_for_a_load_balancer_of_its_own(self):
+        report, balancers = self.report(private=True)
+        self.assertEqual([c["monthly"] for c in balancers], [round(HOURS * LB, 2)] * 2)  # 18.25 each
+        self.assertEqual(report["monthly_minimum"], round(MINIMUM + HOURS * LB, 2))
+        self.assertEqual(report["monthly_maximum"], round(MAXIMUM + HOURS * LB, 2))
+
+    def test_a_public_one_shares_the_clusters(self):
+        report, balancers = self.report(private=False)
+        self.assertEqual(len(balancers), 1)
+        self.assertEqual(report["monthly_minimum"], MINIMUM)
+        # A part of the network with nothing to pay is still counted, among the free ones.
+        self.assertEqual(report["free"], json.loads(run(["--json"])[1])["free"] + 1)
+
+
 class TheWayIn(unittest.TestCase):
     """tcm KAT-688 T-002: the small machine that leads to the cluster's control address."""
 

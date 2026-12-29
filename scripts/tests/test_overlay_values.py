@@ -24,6 +24,7 @@ APP_HOST=staging.example.test
 MCP_HOST=mcp.staging.example.test
 ADMIN_HOST=admin.staging.example.test
 TRUSTED_PROXY_CIDR=10.244.0.0/16
+DATABASE_CIDR=10.40.8.0/24
 KEY_VAULT_NAME=kat-stg-app-abcde
 ADMIN_KEY_VAULT_NAME=kat-stg-adm-abcde
 AZURE_TENANT_ID=00000000-0000-0000-0000-000000000001
@@ -49,13 +50,19 @@ MAIL_FROM=donotreply@staging.example.test
 WAY_IN_MACHINE=katachi-staging-way-in
 WAY_IN_NETWORK=katachi-staging-vnet
 WAY_IN_BASTION=katachi-staging-bastion
+ACME_ZONE=acme.staging.example.test
+CERT_MANAGER_CLIENT_ID=77777777-0000-0000-0000-000000000002
 POWER_CLIENT_ID=66666666-0000-0000-0000-000000000001
+GATEWAY_ADDRESS=10.40.9.84
+GATEWAY_SUBNET=katachi-staging-gateway
+DOOR=katachi-staging-door
+DOOR_SITE=katachi-staging-door-ab12c
 """
 
 #: KAT-418 T-003: tcm's backend/tests/test_k8s_manifests.py holds the same order in
-#: ENVIRONMENT_KEYS, PIPELINE_KEYS, MAIL_KEYS, WAY_IN_KEYS and POWER_KEYS, and fails a
-#: generated file whose keys come in any other. Neither repository can read the other's
-#: test, so a key added here is added there, in the same place.
+#: ENVIRONMENT_KEYS, PIPELINE_KEYS, MAIL_KEYS, WAY_IN_KEYS, PLATFORM_KEYS, POWER_KEYS, GATEWAY_KEYS and
+#: DOOR_KEYS, and fails a generated file whose keys come in any other. Neither repository can read the
+#: other's test, so a key added here is added there, in the same place.
 
 
 class Overlay(unittest.TestCase):
@@ -97,6 +104,58 @@ class Overlay(unittest.TestCase):
         written = (self.tcm / "k8s" / "overlays" / "staging" / "environment.env").read_text()
         self.assertNotIn("POWER_CLIENT_ID", written)
         self.assertIn("POSTGRES_SERVER_NAME=katachi-staging-pg-abcde", written)
+
+    def test_staging_names_its_gateways_address(self):
+        """tcm KAT-695 T-001: it answers inside the network alone, and the playbook, a release and
+        the way in read where from this file."""
+        self.assertEqual(self.run_script()[0], 0)
+        self.assertIn("GATEWAY_ADDRESS=10.40.9.84\nGATEWAY_SUBNET=katachi-staging-gateway\n", self.env_file.read_text())
+
+    def test_production_has_none(self):
+        """A file without the two says that the environment is on the internet."""
+        (self.tcm / "k8s" / "overlays" / "production").mkdir()
+        outputs = self.outputs()
+        for output in ("gateway_address", "gateway_subnet_name", "power_client_id", "door", "door_site"):
+            outputs[output]["value"] = None
+        code, out = self.run_script(outputs=outputs, env="production")
+        self.assertEqual(code, 0, out)
+        written = (self.tcm / "k8s" / "overlays" / "production" / "environment.env").read_text()
+        self.assertNotIn("GATEWAY", written)
+        self.assertNotIn("DOOR", written)
+
+    def test_staging_without_one_is_refused(self):
+        """Left out in silence, it would say that staging is on the internet."""
+        for output in ("gateway_address", "gateway_subnet_name"):
+            for missing in ("gone", "empty"):
+                outputs = self.outputs()
+                if missing == "gone":
+                    del outputs[output]
+                else:
+                    outputs[output]["value"] = None
+                with self.subTest(output=output, missing=missing):
+                    code, out = self.run_script(outputs=outputs)
+                    self.assertEqual(code, 2)
+                    self.assertIn("staging's gateway has no private address", out)
+                    self.assertFalse(self.env_file.exists())
+
+    def test_production_with_one_is_refused(self):
+        """It would be released as one that nobody reaches, and never asked from outside."""
+        (self.tcm / "k8s" / "overlays" / "production").mkdir()
+        code, out = self.run_script(env="production")
+        self.assertEqual(code, 2)
+        self.assertIn("production's gateway has a private address", out)
+
+    def test_production_with_a_visitors_door_is_refused(self):
+        """tcm KAT-695 T-008: staging's alone. With these two in its file, a command could open one."""
+        (self.tcm / "k8s" / "overlays" / "production").mkdir()
+        for left in ("door", "door_site"):
+            outputs = self.outputs()
+            for output in {"gateway_address", "gateway_subnet_name", "power_client_id", "door", "door_site"} - {left}:
+                outputs[output]["value"] = None
+            with self.subTest(left=left):
+                code, out = self.run_script(outputs=outputs, env="production")
+                self.assertEqual(code, 2)
+                self.assertIn("production has a visitor's door", out)
 
     def test_refuses_an_overlay_that_does_not_exist(self):
         code, out = self.run_script(env="production")

@@ -20,9 +20,10 @@ modules/            Reusable components. No provider block, no backend, no state
   cluster/            AKS: a control address that only its own network knows (tcm KAT-688), Entra ID
                       and Azure RBAC, workload identity, the Key Vault CSI driver, and the
                       monitoring add-on when a workspace for container logs is named
-  way-in/             the small machine that leads to that address and nowhere else. Nobody reaches
-                      it but through a Bastion, which it takes away when nobody is left, and the
-                      part of a release that needs the cluster runs on it (tcm KAT-688, ARD-069)
+  way-in/             the small machine that leads to that address, on staging to the app's private
+                      gateway too, and nowhere else. Nobody reaches it but through a Bastion, which
+                      it takes away when nobody is left, and the part of a release that needs the
+                      cluster runs on it (tcm KAT-688, ARD-069)
   identities/         one identity per unit, the pipeline's, and their federated sign-ins
   power/              the sign-in of staging's switch, which puts it to sleep each night
   registry/           the container registry: the kubelet pulls, the pipeline pushes, and
@@ -35,14 +36,20 @@ modules/            Reusable components. No provider block, no backend, no state
                       subnet, its model deployments, and the role the backend calls it with (KAT-650)
   customer-ai/        a stand-in for an organization's OWN AI resource, which takes a key: GPT,
                       and Claude only once Anthropic's terms are accepted (tcm KAT-667 T-009)
-  edge/               the public gateway's static address, and the DNS records of the two public
-                      hosts when the zone is served here (never the operator console's)
+  edge/               production: the public gateway's static address, and the DNS records of its two
+                      hosts when the zone is served here (never the operator console's). Staging: the
+                      zone alone, because its gateway has a private address (tcm KAT-695)
+  acme/               the small DNS zone where the gateway's certificate is proved, what leads to it,
+                      and cert-manager's right to write there and nowhere else (tcm KAT-695)
+  door/               staging alone: what stays of a visitor's door, an empty group, its identity, the rules
+                      of its part of the network, and the night's right to take a door away (tcm KAT-695)
   mail/               the DNS records that let Amazon send Katachi's mail (tcm KAT-684 T-004)
   environment/        all of the above for one environment, plus storage-detection
   storage-detection/  KAT-417's storage logging and its three security alerts
 
 envs/               Root configurations. One directory per environment = one state file.
-  global/             the state backend and the monthly budget, applied first
+  global/             the state backend, the monthly budget, and a mail for every public address and
+                      every web app that is made (tcm KAT-695), applied first
   staging/            calls modules/environment with staging's values
   production/         the same call with production's values
   customer-ai/        not an environment: modules/customer-ai in a state of its own, applied
@@ -51,8 +58,9 @@ envs/               Root configurations. One directory per environment = one sta
 scripts/            price.py (what a plan costs a month), overlay_values.py (tcm's environment.env),
                     try_the_machine.py and try_the_runner.py (the small machine in a container, set up
                     from the very document Azure gets, and asked for everything it promises)
-ansible/            platform.yml: Envoy Gateway, cert-manager, the public gateway and its certificate,
-                    and the operator console's gateway, which has no public address
+ansible/            platform.yml: Envoy Gateway, cert-manager, the app's gateway and its certificate
+                    (public on production, private on staging), and the operator console's gateway,
+                    which has no public address anywhere
 ```
 
 **The split is what keeps two environments honest.** A module holds *how* something
@@ -70,7 +78,7 @@ Nothing is applied until the founder has read the plan and its monthly price
 (KAT-648 FR10).
 
 ```bash
-# 1. Once per subscription: the state backend and the budget.
+# 1. Once per subscription: the state backend, the budget and the mail about public addresses.
 cd envs/global && terraform init && terraform plan -out tfplan
 terraform show -json tfplan > plan.json && python3 ../../scripts/price.py plan.json
 terraform apply tfplan
@@ -110,9 +118,11 @@ task, refuses. It is not a value that merely looks wrong.
 |---|---|---|
 | `subscription_id` | **never committed**: `<root>/<name>.local.tfvars`, which `.gitignore` keeps local, read from Azure by the subscription's name | §8 Q1: staging in AZ2-NonProd, production in AZ1-TCM; each root checks `subscription_name` against it |
 | `app_host`, `mcp_host`, `admin_host` | staging (answered: `staging.katachi.io` and its `mcp.` and `admin.`) and production tfvars, `ansible/inventories/*` | the founder, §8 Q2; the last is a name with no public record (*The two gateways* below) |
+| `acme_zone_name` | production's tfvars | `acme.` and the domain of its addresses, so it follows from §8 Q2 |
 | `operator_ip_ranges` | **never committed**: the same `.local.tfvars`, as a bare IP (Azure Storage refuses `/32`) | the address Terraform and `secrets.yml` run from |
 | `monthly_budget` | `envs/global/<subscription>.tfvars` (staging's: 450 USD) | the founder, §8 Q7 |
-| `acme_email`, the gateway's address | `ansible/inventories/{staging,production}` | the contact for Let's Encrypt; Terraform's outputs |
+| `acme_email` | `ansible/inventories/{staging,production}` | the contact for Let's Encrypt |
+| `gateway_ip_name`, `gateway_ip_resource_group` | `ansible/inventories/production` | Terraform's outputs. Staging has none: the playbook reads its private address from tcm's `k8s/overlays/staging/environment.env`, step 3 above |
 
 The database tier (B2s) and Azure's managed PostgreSQL are §8 Q3's recommendation,
 built as the default and changeable in tfvars.
@@ -133,14 +143,38 @@ ours, and the name in the code is only for the first. The steps are in tcm,
 
 `ansible/platform.yml` makes two gateways, each served by an Envoy of its own.
 
-- **`katachi` is the public one.** It has the static address Terraform made, and it serves
-  the app and the MCP host over TLS 1.3 with a certificate from Let's Encrypt. Plain HTTP
-  only redirects, and answers the certificate's challenge.
+- **`katachi` serves the app and the MCP host**, over TLS 1.3 with a certificate from Let's
+  Encrypt. Plain HTTP only redirects.
+  - **On production it is public**, at the static address Terraform made.
+  - **On staging nobody reaches it from the internet** (tcm KAT-695, ARD-070). Its address,
+    `10.40.9.84`, is in a part of the network that is its own. A Service of this kind is public
+    unless it asks not to be, so the playbook ends by asking the cluster which address Azure gave
+    it. Any other address, or a second Service, is refused with the address's name. A person opens
+    the app with one command from tcm, `deploy/release.py app --env staging`, through the small
+    machine.
 - **`katachi-console` serves the operator console and has no public address** (tcm KAT-679,
   ARD-067). Its Service is a `ClusterIP`, so it costs nothing and the internet has no way to
   it. No DNS record, public listener or public certificate names it. An operator opens it
   with one command from tcm, `deploy/release.py console`. It goes through the way in, and then
   through the cluster's API, under the sign-in that API already asks for.
+
+**A second wall stands around the cluster's machines** (tcm KAT-695, ARD-070). `modules/network`
+says who may come to them, line by line: the cluster itself, the small machine, Azure's own checks,
+and on production the internet, at the gateway's one address. AKS opens a firewall of its own for
+every address that somebody asks for, and never touches this one. So a public address made by
+mistake on staging leads nowhere. A new road to the machines is a new line there.
+
+**Somebody outside can use staging for some days, and only through a door** (tcm KAT-695, ARD-070).
+That is a small web app of Azure's with Microsoft's sign-in in front of it, and it lets through only
+the people whom the founder names. A command in tcm, `deploy/release.py door`, makes it, and the night
+after its last day takes it away. So it is in no plan and no state here. What stays is here: `modules/door`,
+its part of the network, and the one line that lets it speak to staging's gateway.
+
+**Let's Encrypt never visits** (tcm KAT-695, ARD-070). It reads a record instead, in both
+environments. `_acme-challenge.<a host>` leads into a small zone, `acme.` and the domain, that
+holds nothing but such proofs, and cert-manager may write there and nowhere else in our DNS. The
+playbook first asks the public DNS for those records, and says by name what is missing. Where the
+domain's DNS isn't ours, a person types six of them once: `terraform output -raw acme_records`.
 
 **Each writes one short line for a request** (tcm KAT-689): when it came, from which network
 address, the answer's number, and why the gateway itself refused it. Envoy's own default also
@@ -208,5 +242,6 @@ This repo says what exists. The product docs say why:
 - `tcm/docs/ard/ARD-059-one-path-from-a-commit-to-a-cluster.md` — the path, and the line between Terraform, Ansible and the pipeline
 - `tcm/docs/ard/ARD-067-the-console-is-its-own-app-and-the-internet-cannot-reach-it.md` — why the operator console has a gateway of its own and no public address
 - `tcm/docs/ard/ARD-069-the-cluster-has-no-public-address.md` — why the cluster has none either, and what the small machine is for; `docs/runbooks/the-way-in.md` there is how to use it
+- `tcm/docs/ard/ARD-070-staging-is-not-on-the-internet.md` — why nobody reaches staging from outside, what holds that, and the visitor's door; `docs/runbooks/a-visitor-on-staging.md` there is how to open one
 - `tcm/docs/features/PRD-015-runtime-substrate-and-scale/KAT-648-the-product-runs-somewhere/` — the feature, its plan and its open questions
 - `k8s/observability/storage-diagnostics.md` and `docs/runbooks/storage-alerts.md` (in tcm) — the storage alerts

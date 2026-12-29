@@ -2,7 +2,7 @@
 # no other: whatever a public certificate names is in the public certificate logs, where
 # anybody can read it. The operator console's is console-certificate.yaml.j2.
 {% if public_issuer == 'katachi-local-ca' %}
-# minikube: nothing outside the laptop can answer an ACME challenge, so a local CA
+# minikube: it has no zone of its own to prove a name in, so a local CA
 # issues the certificate. A CA rather than a self-signed leaf, so a client can trust
 # it (edge_checks.sh's CA_FILE) instead of skipping verification.
 apiVersion: cert-manager.io/v1
@@ -37,7 +37,9 @@ spec:
   ca:
     secretName: katachi-local-ca
 {% else %}
-# Let's Encrypt, answered over HTTP on the gateway's own http listener.
+# Let's Encrypt, which reads a record and never visits (tcm KAT-695 T-002, ARD-070 §3). `Follow`
+# leads each proof from our own name into a small zone that holds nothing else: cert-manager may
+# write there, one kind of record, and nowhere else in our DNS (modules/acme).
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
@@ -49,13 +51,15 @@ spec:
     privateKeySecretRef:
       name: letsencrypt-account-key
     solvers:
-      - http01:
-          gatewayHTTPRoute:
-            parentRefs:
-              - name: {{ gateway_name }}
-                namespace: {{ edge_namespace }}
-                kind: Gateway
-                sectionName: http
+      - dns01:
+          cnameStrategy: Follow
+          azureDNS:
+            subscriptionID: "{{ environment_values.AZURE_SUBSCRIPTION_ID }}"
+            resourceGroupName: "{{ environment_values.CLUSTER_RESOURCE_GROUP }}"
+            hostedZoneName: "{{ environment_values.ACME_ZONE }}"
+            environment: AzurePublicCloud
+            managedIdentity:
+              clientID: "{{ environment_values.CERT_MANAGER_CLIENT_ID }}"
 {% endif %}
 ---
 apiVersion: cert-manager.io/v1

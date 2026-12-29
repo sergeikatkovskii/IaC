@@ -10,6 +10,12 @@ variable "location" {
   type = string
 }
 
+# No default: an environment says which it is, or it isn't planned (tcm KAT-695).
+variable "public" {
+  type        = bool
+  description = "Whether the gateway answers on the internet: true makes its public address and the records that lead to it."
+}
+
 variable "dns_zone_name" {
   type        = string
   description = "A zone this subscription serves, or empty to manage DNS elsewhere (KAT-648 §8 Q2)."

@@ -43,6 +43,40 @@ variable "way_in_subnet_prefix" {
   default     = "10.40.9.64/28"
 }
 
+# No default: an environment says which it is, or it isn't planned (tcm KAT-695).
+variable "public_gateway" {
+  type        = bool
+  description = "Whether the gateway answers on the internet. Where it doesn't, it gets a subnet of its own here."
+}
+
+variable "public_address" {
+  type        = string
+  description = "The public gateway's address (modules/edge). The internet reaches this one, and no other (tcm KAT-695). Empty where the gateway is private."
+  default     = ""
+
+  validation {
+    condition     = !var.public_gateway || var.public_address != ""
+    error_message = "A public gateway has an address, and the rule that lets the internet in names it."
+  }
+}
+
+variable "pod_cidr" {
+  type        = string
+  description = "The pods' own range, which is no part of this network (modules/cluster). A packet between two pods keeps it, so the rules name it."
+}
+
+variable "gateway_subnet_prefix" {
+  type        = string
+  description = "The private gateway's subnet (tcm KAT-695). Its address is the first that Azure lets anybody use, the fourth of the range."
+  default     = "10.40.9.80/28"
+}
+
+variable "door_subnet_prefix" {
+  type        = string
+  description = "What a visitor's door is lent of this network, where the gateway is private (tcm KAT-695 T-008). /28 is the smallest a web app takes."
+  default     = "10.40.9.96/28"
+}
+
 variable "tags" {
   type    = map(string)
   default = {}

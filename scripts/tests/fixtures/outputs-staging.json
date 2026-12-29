@@ -64,6 +64,11 @@
     "type": "string",
     "value": "44444444-0000-0000-0000-000000000001"
   },
+  "database_cidr": {
+    "sensitive": false,
+    "type": "string",
+    "value": "10.40.8.0/24"
+  },
   "pod_cidr": {
     "sensitive": false,
     "type": "string",
@@ -144,5 +149,35 @@
     "sensitive": false,
     "type": "string",
     "value": "katachi-staging-vnet"
+  },
+  "gateway_address": {
+    "sensitive": false,
+    "type": "string",
+    "value": "10.40.9.84"
+  },
+  "gateway_subnet_name": {
+    "sensitive": false,
+    "type": "string",
+    "value": "katachi-staging-gateway"
+  },
+  "acme_zone_name": {
+    "sensitive": false,
+    "type": "string",
+    "value": "acme.staging.example.test"
+  },
+  "cert_manager_client_id": {
+    "sensitive": false,
+    "type": "string",
+    "value": "77777777-0000-0000-0000-000000000002"
+  },
+  "door": {
+    "sensitive": false,
+    "type": "string",
+    "value": "katachi-staging-door"
+  },
+  "door_site": {
+    "sensitive": false,
+    "type": "string",
+    "value": "katachi-staging-door-ab12c"
   }
 }

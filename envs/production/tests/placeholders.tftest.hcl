@@ -27,6 +27,7 @@ run "the_committed_values_cannot_be_applied" {
     var.app_host,
     var.mcp_host,
     var.admin_host,
+    var.acme_zone_name,
     var.operator_ip_ranges,
   ]
 }
@@ -47,6 +48,7 @@ run "the_committed_shape_is_two_reserved_nodes_and_the_smallest_database" {
     app_host           = "app.example.test"
     mcp_host           = "mcp.example.test"
     admin_host         = "admin.example.test"
+    acme_zone_name     = "acme.example.test"
   }
 
   assert {
@@ -83,6 +85,7 @@ run "mail_comes_from_the_address_the_founder_chose" {
     app_host           = "app.example.test"
     mcp_host           = "mcp.example.test"
     admin_host         = "admin.example.test"
+    acme_zone_name     = "acme.example.test"
     mail_dkim_values   = ["aaa111.dkim.amazonses.com", "bbb222.dkim.amazonses.com", "ccc333.dkim.amazonses.com"]
   }
 
@@ -108,6 +111,7 @@ run "nobody_but_whoever_applies_can_open_the_way_in" {
     app_host           = "app.example.test"
     mcp_host           = "mcp.example.test"
     admin_host         = "admin.example.test"
+    acme_zone_name     = "acme.example.test"
   }
 
   assert {
@@ -131,10 +135,81 @@ run "only_productions_two_workflows_run_on_its_machine" {
     app_host           = "app.example.test"
     mcp_host           = "mcp.example.test"
     admin_host         = "admin.example.test"
+    acme_zone_name     = "acme.example.test"
   }
 
   assert {
     condition     = module.katachi.way_in_may_run == tolist(["sergeikatkovskii/tcm/.github/workflows/release-production.yml@refs/heads/main", "sergeikatkovskii/tcm/.github/workflows/first-boot-production.yml@refs/heads/main"])
     error_message = "A release and a first boot, from main and from nothing else, staging's own among it."
+  }
+}
+
+# tcm KAT-695 (ARD-070): customers reach production from the internet, and staging isn't there.
+run "production_answers_on_the_internet" {
+  command = plan
+
+  variables {
+    subscription_id    = "00000000-0000-0000-0000-000000000000"
+    operator_ip_ranges = ["203.0.113.7"]
+    app_host           = "app.example.test"
+    mcp_host           = "mcp.example.test"
+    admin_host         = "admin.example.test"
+    acme_zone_name     = "acme.example.test"
+  }
+
+  assert {
+    condition     = output.gateway_ip_name == "katachi-production-gateway"
+    error_message = "production's gateway has a public address."
+  }
+
+  assert {
+    condition     = output.gateway_address == null && output.gateway_subnet_name == null
+    error_message = "And no private one."
+  }
+
+  # tcm KAT-695 T-008: whoever visits production needs no door.
+  assert {
+    condition     = output.door == null && output.door_site == null
+    error_message = "And no visitor's door."
+  }
+
+  # tcm KAT-695 T-006: which part of the network a program may call the database in.
+  assert {
+    condition     = output.database_cidr == "10.40.8.0/24"
+    error_message = "tcm's environment.env gives the network rules the database's range."
+  }
+}
+
+# tcm KAT-695 T-002 (ARD-070 §3): production's certificate is proved by a record too, so it's there
+# before a name leads to the gateway. The product's domain is kept at GoDaddy, where a person types.
+run "production_prints_the_certificates_records" {
+  command = plan
+
+  variables {
+    subscription_id    = "00000000-0000-0000-0000-000000000000"
+    operator_ip_ranges = ["203.0.113.7"]
+    app_host           = "app.example.test"
+    mcp_host           = "mcp.example.test"
+    admin_host         = "admin.example.test"
+    acme_zone_name     = "acme.example.test"
+  }
+
+  override_resource {
+    target          = module.katachi.module.acme.azurerm_dns_zone.proofs
+    override_during = plan
+    values = {
+      id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-production/providers/Microsoft.Network/dnsZones/acme.example.test"
+      name_servers = ["ns1-01.azure-dns.com.", "ns2-01.azure-dns.net.", "ns3-01.azure-dns.org.", "ns4-01.azure-dns.info."]
+    }
+  }
+
+  assert {
+    condition     = strcontains(output.acme_records, "Type these where example.test's DNS is kept") && length(regexall("azure-dns", output.acme_records)) == 4 && length(regexall("_acme-challenge", output.acme_records)) == 2
+    error_message = "Six records to type: four that hand the small zone over, and one for each of the two names."
+  }
+
+  assert {
+    condition     = output.acme_zone_name == "acme.example.test"
+    error_message = "ACME_ZONE in tcm's environment.env."
   }
 }

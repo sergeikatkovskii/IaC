@@ -28,6 +28,10 @@ mcp_host      = "mcp.staging.katachi.io"
 admin_host    = "admin.staging.katachi.io"
 dns_zone_name = "staging.katachi.io"
 
+# tcm KAT-695 T-002 (ARD-070): Let's Encrypt can't visit staging, so a record proves the
+# certificate, in this small zone. Terraform writes what leads to it into the zone above.
+acme_zone_name = "acme.staging.katachi.io"
+
 # tcm KAT-684 T-004: Amazon's service (SES, Ohio) sends the mail, the founder's decision of
 # 2026-12-25, from donotreply@ this domain. It is the zone above, so Terraform writes the
 # records. Amazon shows three CNAME records once the domain is made there: type their

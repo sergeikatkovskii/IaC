@@ -27,8 +27,12 @@ locals {
 
   # Nobody else sends in the name of a zone that is ours alone. At a domain kept elsewhere
   # this record judges everybody's mail, the founder's own too: refusing starts there only
-  # when he says so.
-  dmarc = local.written_here ? "v=DMARC1; p=reject" : "v=DMARC1; p=none"
+  # when the founder says so.
+  #
+  # The last two words are tcm KAT-695's. Without them whoever may write a text record at a name
+  # below the domain speaks for the domain itself, and cert-manager may write some there
+  # (modules/acme). Amazon signs our mail as the domain itself, so ours passes.
+  dmarc = "v=DMARC1; p=${local.written_here ? "reject" : "none"}; adkim=s; aspf=s"
 
   records = concat(
     [for value in var.dkim_values : { name = "${split(".", value)[0]}._domainkey", type = "CNAME", value = value, priority = tonumber(null) }],

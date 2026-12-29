@@ -6,10 +6,11 @@ KbdInteractiveAuthentication no
 PermitRootLogin no
 AuthorizedKeysFile none
 
-# To the cluster's control address and nowhere else. It takes no pattern, so this is the
-# cluster's full name, and a new cluster is a new machine.
+# To the cluster's control address, and to the app's gateway where the internet doesn't reach
+# it (tcm KAT-695). Nowhere else. It takes no pattern, so each is written out in full, and a new
+# cluster is a new machine.
 AllowTcpForwarding local
-PermitOpen ${leads_to}
+PermitOpen ${join(" ", leads_to)}
 GatewayPorts no
 AllowAgentForwarding no
 AllowStreamLocalForwarding no

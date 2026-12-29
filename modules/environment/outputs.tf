@@ -62,6 +62,11 @@ output "pod_cidr" {
   value       = module.cluster.pod_cidr
 }
 
+output "database_cidr" {
+  description = "DATABASE_CIDR: the subnet that holds only the database (tcm KAT-695 T-006)."
+  value       = module.network.database_cidr
+}
+
 output "gateway_ip_name" {
   value = module.edge.ip_name
 }
@@ -74,8 +79,46 @@ output "gateway_ip_address" {
   value = module.edge.ip_address
 }
 
+# tcm KAT-695 T-001: a gateway inside the network (GATEWAY_ADDRESS, GATEWAY_SUBNET). Null where the
+# gateway is on the internet, so that environment's file names neither.
+output "gateway_address" {
+  value = module.network.gateway_address
+}
+
+output "gateway_subnet_name" {
+  value = module.network.gateway_subnet_name
+}
+
+# tcm KAT-695 T-008: a visitor's door (DOOR, DOOR_SITE). Null on production, which has none.
+output "door" {
+  value = one(module.door[*].name)
+}
+
+output "door_site" {
+  value = one(module.door[*].site_name)
+}
+
+output "door_taken_away_by" {
+  description = "Who takes it away after its last day, held by staging's tests."
+  value       = one(module.door[*].taken_away_by)
+}
+
 output "dns_name_servers" {
   value = module.edge.name_servers
+}
+
+# tcm KAT-695 T-002: the certificate's proof (ACME_ZONE, CERT_MANAGER_CLIENT_ID).
+output "acme_zone_name" {
+  value = module.acme.zone_name
+}
+
+output "cert_manager_client_id" {
+  value = module.acme.client_id
+}
+
+output "acme_records" {
+  description = "What leads from our names to the certificates' zone, to read: `terraform output -raw acme_records`."
+  value       = module.acme.records_to_read
 }
 
 output "app_host" {

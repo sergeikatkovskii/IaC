@@ -1,7 +1,8 @@
 # tcm KAT-688 T-002 — the way in to a cluster whose control address isn't on the internet
 # (ARD-069). One small machine per environment. Azure's Bastion leads to it, for as long as a
-# visit lasts, and it leads to the control address and nowhere else. The sign-in to the cluster
-# stays on the Mac, and what passes through is encrypted from the Mac to the cluster.
+# visit lasts, and it leads to the control address, and where the app isn't on the internet
+# either, to its gateway (tcm KAT-695). The sign-in to the cluster stays on the Mac, and what
+# passes through is encrypted from the Mac to the other end.
 #
 # A release's part in the cluster runs on it too (T-005), because GitHub's own machines can't
 # reach the cluster either. GitHub's runner there asks GitHub for work, and takes what may_run
@@ -14,7 +15,7 @@
 locals {
   bastion = "${var.name_prefix}-bastion"
 
-  leads_to = "${var.control_address}:443"
+  leads_to = concat(["${var.control_address}:443"], var.public_gateway ? [] : ["${var.gateway_address}:443"])
 
   machine = "${var.name_prefix}-way-in"
 
@@ -182,8 +183,8 @@ resource "azurerm_network_security_group" "this" {
   }
 
   security_rule {
-    name                       = "own-gateway-by-http"
-    description                = "A release asks whether plain HTTP leads to HTTPS there."
+    name                       = "own-gateway"
+    description                = "A release asks it, and whether plain HTTP leads to HTTPS there. On staging a person's way to the app ends there."
     priority                   = 110
     direction                  = "Outbound"
     access                     = "Allow"
@@ -191,7 +192,7 @@ resource "azurerm_network_security_group" "this" {
     source_address_prefix      = "*"
     source_port_range          = "*"
     destination_address_prefix = var.gateway_address
-    destination_port_range     = "80"
+    destination_port_ranges    = ["80", "443"]
   }
 
   security_rule {

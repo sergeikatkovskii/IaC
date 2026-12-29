@@ -1,4 +1,49 @@
 ---
+# tcm KAT-695 T-002 (ARD-070 §3): Let's Encrypt looks for the proof in the public DNS. What is
+# missing there is said first, by its name, and nothing is asked of Let's Encrypt. A question that
+# nobody answered is no missing record, and is told apart.
+- name: Ask the public DNS for what leads to a certificate's proof
+  ansible.builtin.command:
+    argv:
+      - dig
+      - +short
+      - +time=5
+      - +tries=2
+      - "{{ item.kind }}"
+      - "{{ item.name }}"
+  loop: "{{ certificates_proofs }}"
+  loop_control:
+    label: "{{ item.kind }} {{ item.name }}"
+  register: certificates_dns
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: public_issuer == 'letsencrypt'
+
+- name: Refuse to ask for a certificate that nothing could prove
+  vars:
+    asked: "{{ item.item }}"
+    found: "{{ item.stdout_lines | default([]) | map('regex_replace', '[.]$', '') | list }}"
+  ansible.builtin.assert:
+    that:
+      - asked.kind != 'NS' or (found | length > 0 and found | reject('match', '^ns[0-9]+-[0-9]+[.]azure-dns[.][a-z]+$') | list | length == 0)
+      - asked.kind != 'CNAME' or found | map('lower') | list == [asked.leads_to | lower]
+    fail_msg: >-
+      {% if item.rc != 0 %}The public DNS gave no answer about {{ asked.name }}, so nothing is known yet.
+      Is this computer on the internet?
+      {%- elif asked.kind == 'NS' and not found %}{{ asked.name }} isn't handed over to Azure yet. It needs its four NS records.
+      {%- elif asked.kind == 'NS' %}{{ asked.name }} is handed over to {{ found | join(', ') }}, and those aren't Azure's.
+      {%- elif not found %}{{ asked.name }} leads nowhere. It needs a CNAME to {{ asked.leads_to }}.
+      {%- else %}{{ asked.name }} leads to {{ found | join(', ') }}, and has to lead to {{ asked.leads_to }}.
+      {%- endif %}{% if item.rc == 0 %} `terraform output -raw acme_records` has every record, and says who writes them.
+      If it says that nothing is to type, the zone above them isn't handed over yet (output dns_name_servers).
+      A record typed just now can take an hour to be seen.{% endif %}
+    quiet: true
+  loop: "{{ certificates_dns.results }}"
+  loop_control:
+    label: "{{ item.item.kind }} {{ item.item.name }}"
+  when: public_issuer == 'letsencrypt'
+
 # On a fresh cluster a dry run cannot show these objects: their resource types arrive
 # with the chart installed just before, which a dry run does not install. The first
 # apply creates the types; every dry run after that shows the whole diff.

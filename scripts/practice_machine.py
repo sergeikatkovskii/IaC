@@ -89,26 +89,26 @@ CMD ["/lib/systemd/systemd"]
 # The machine's rules (modules/way-in/main.tf). Azure drops what it doesn't let through. Here it is
 # refused, so that a check of it needn't wait. Azure's name server isn't under its rules. Only this
 # table is made anew: on a network with a name, Docker answers names by rules of its own in here.
-RULES = f"""\
+RULES = """\
 table inet machine
 delete table inet machine
-table inet machine {{
-  chain in {{
+table inet machine {
+  chain in {
     type filter hook input priority 0; policy drop;
     iif lo accept
     ct state established,related accept
     tcp dport 22 accept
-  }}
-  chain out {{
+  }
+  chain out {
     type filter hook output priority 0; policy accept;
     oif lo accept
     ct state established,related accept
     tcp dport 443 accept
-    ip daddr {GATEWAY} tcp dport 80 accept
-    meta l4proto {{ tcp, udp }} th dport 53 accept
+    ip daddr THE_GATEWAY tcp dport 80 accept
+    meta l4proto { tcp, udp } th dport 53 accept
     reject
-  }}
-}}
+  }
+}
 """
 
 # Microsoft's own program asks Azure, and prints this same line for whoever Azure lets in.
@@ -157,13 +157,14 @@ def until(true, what, seconds=20):
         time.sleep(0.1)
 
 
-def from_terraform(control_address=CONTROL_ADDRESS, repository=REPOSITORY, may_run=MAY_RUN):
+def from_terraform(control_address=CONTROL_ADDRESS, repository=REPOSITORY, may_run=MAY_RUN, private_gateway=""):
     """What modules/way-in gives the machine, as Terraform works it out. Nothing is applied."""
     given = {
         "name_prefix": "katachi-practice", "resource_group_name": "katachi-practice", "resource_group_id": GROUP,
         "location": "centralus", "subnet_id": f"{GROUP}/providers/Microsoft.Network/virtualNetworks/v/subnets/s",
         "bastion_subnet_prefix": "10.40.9.0/26", "cluster_subnet_prefix": "10.40.0.0/22",
-        "gateway_address": GATEWAY, "control_address": control_address,
+        "gateway_address": private_gateway or GATEWAY, "public_gateway": json.dumps(not private_gateway),
+        "control_address": control_address,
         "admin_object_ids": '["33333333-3333-3333-3333-333333333333"]',
         "github_repository": repository, "may_run": json.dumps(may_run),
     }
@@ -201,12 +202,15 @@ def image():
 class Machine:
     """One of them, for as long as a `with` lasts. Its container and every key go at the end."""
 
-    def __init__(self, control_address=CONTROL_ADDRESS, leads_to="127.0.0.2", options=(), repository=REPOSITORY, may_run=MAY_RUN):
+    def __init__(self, control_address=CONTROL_ADDRESS, leads_to="127.0.0.2", options=(), repository=REPOSITORY, may_run=MAY_RUN,
+                 private_gateway=""):
         """`leads_to`: what the control address means inside. `options`: more words for `docker
-        create`, such as a network. `repository`, `may_run`: whose jobs its runner takes."""
+        create`, such as a network. `repository`, `may_run`: whose jobs its runner takes.
+        `private_gateway`: where the app's gateway answers, if the internet doesn't reach it. That
+        is staging's machine, and without one it is production's (tcm KAT-695)."""
         self.name = f"katachi-practice-{secrets.token_hex(4)}"
         self.control_address, self.leads_to, self.options = control_address, leads_to, options
-        self.takes = {"repository": repository, "may_run": may_run}
+        self.takes = {"repository": repository, "may_run": may_run, "private_gateway": private_gateway}
 
     @classmethod
     def that_runs(cls, name, folder):
@@ -242,7 +246,7 @@ class Machine:
                *self.options, image())
         self.put("/var/lib/cloud/seed/nocloud/user-data", for_this_processor(self.gets["without_swap"]))
         self.put("/var/lib/cloud/seed/nocloud/meta-data", "instance-id: practice\nlocal-hostname: katachi-practice-way-in\n")
-        self.put("/etc/nftables.conf", RULES)
+        self.put("/etc/nftables.conf", RULES.replace("THE_GATEWAY", self.takes["private_gateway"] or GATEWAY))
         self.wake()
 
     def wake(self):

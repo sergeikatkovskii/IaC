@@ -12,6 +12,14 @@ locals {
   prefix = "katachi-${var.environment}"
   short  = var.environment == "production" ? "prd" : "stg"
 
+  # tcm KAT-695 (ARD-070), the founder on 2026-12-28: staging is "not reacheable for the enternet".
+  # The name decides which of the two an environment is. It's no setting, because one wrong word
+  # in a tfvars file would then put staging on the internet, or take production off it.
+  public = var.environment == "production"
+
+  # Where the gateway answers, whichever address that is.
+  gateway_address = local.public ? module.edge.ip_address : module.network.gateway_address
+
   tags = merge({
     product     = "katachi"
     environment = var.environment
@@ -71,6 +79,9 @@ module "network" {
   name_prefix         = local.prefix
   resource_group_name = azurerm_resource_group.this.name
   location            = var.location
+  public_gateway      = local.public
+  public_address      = module.edge.ip_address
+  pod_cidr            = module.cluster.pod_cidr
   tags                = local.tags
 }
 
@@ -155,9 +166,14 @@ module "registry" {
   resource_group_name = azurerm_resource_group.this.name
   location            = var.location
   sku                 = var.registry_sku
-  pull_principal_ids  = merge(var.registry_reader_principal_ids, { kubelet = module.cluster.kubelet_object_id })
-  push_principal_ids  = { pipeline = module.identities.pipeline_principal_id }
-  tags                = local.tags
+  pull_principal_ids = merge(
+    var.registry_reader_principal_ids,
+    { kubelet = module.cluster.kubelet_object_id },
+    # tcm KAT-695 T-008: it runs the image that serves the app's pages.
+    { for door in module.door : "a-visitors-door" => door.principal_id },
+  )
+  push_principal_ids = { pipeline = module.identities.pipeline_principal_id }
+  tags               = local.tags
 }
 
 # Two vaults (KAT-648 T-005): the units read the app vault, and only db-bootstrap
@@ -244,6 +260,7 @@ module "edge" {
   name                 = "${local.prefix}-gateway"
   resource_group_name  = azurerm_resource_group.this.name
   location             = var.location
+  public               = local.public
   app_host             = var.app_host
   mcp_host             = var.mcp_host
   dns_zone_name        = var.dns_zone_name
@@ -263,12 +280,33 @@ module "way_in" {
   subnet_id             = module.network.way_in_subnet_id
   bastion_subnet_prefix = module.network.bastion_subnet_prefix
   cluster_subnet_prefix = module.network.aks_subnet_prefix
-  gateway_address       = module.edge.ip_address
+  gateway_address       = local.gateway_address
+  public_gateway        = local.public
   control_address       = module.cluster.private_fqdn
   admin_object_ids      = local.way_in_admins
   github_repository     = var.github_repository
   may_run               = var.way_in_may_run
   tags                  = local.tags
+}
+
+# tcm KAT-695 T-008 (ARD-070 §8): an investor uses staging through a web app that Microsoft runs, with
+# its sign-in in front, on the days that the founder names. A command makes it, and this is what it
+# needs. Production has none: whoever visits it comes from the internet.
+module "door" {
+  source = "../door"
+  count  = local.public ? 0 : 1
+
+  name_prefix         = local.prefix
+  suffix              = random_string.suffix.result
+  resource_group_name = azurerm_resource_group.this.name
+  resource_group_id   = azurerm_resource_group.this.id
+  location            = var.location
+  subnet_id           = module.network.door_subnet_id
+  gateway_address     = local.gateway_address
+  zone_name           = module.edge.zone_name
+  zone_id             = module.edge.zone_id
+  taken_away_by       = { for power in module.power : "night" => power.principal_id }
+  tags                = local.tags
 }
 
 module "storage_detection" {
@@ -303,9 +341,29 @@ module "mail" {
   tags                = local.tags
 }
 
+# tcm KAT-695 T-002 (ARD-070 §3): the gateway's certificate is proved by a record, in a small zone
+# that holds nothing else, and never by a visit.
+module "acme" {
+  source = "../acme"
+
+  name_prefix         = local.prefix
+  resource_group_name = azurerm_resource_group.this.name
+  resource_group_id   = azurerm_resource_group.this.id
+  location            = var.location
+  zone_name           = var.acme_zone_name
+  parent_zone_name    = module.edge.zone_name
+  oidc_issuer_url     = module.cluster.oidc_issuer_url
+  tags                = local.tags
+
+  hosts = {
+    app = var.app_host
+    mcp = var.mcp_host
+  }
+}
+
 # KAT-648 T-005: staging off on a schedule and on demand (tcm .github/workflows/
 # staging-power.yml), signed in as an identity that may only read, start and stop, and remove
-# a Bastion.
+# a Bastion and a visitor's door (module.door gives it the right to that).
 module "power" {
   source = "../power"
   count  = var.power_schedule ? 1 : 0

@@ -27,17 +27,36 @@
       mcp_host: "{{ mcp_host }}"
       admin_host: "{{ admin_host }}"
       acme_email: "{{ acme_email }}"
+    # The public address that Terraform made, which a person copies into production's
+    # inventory. No other environment has one (tcm KAT-695).
+    copied_values:
       gateway_ip_name: "{{ gateway_ip_name }}"
       gateway_ip_resource_group: "{{ gateway_ip_resource_group }}"
+    # What crosses from Terraform to tcm in a file (scripts/overlay_values.py) is read from
+    # that file, so that nobody types it a second time.
+    values_file: "{{ playbook_dir }}/../../tcm/k8s/overlays/{{ platform_environment }}/environment.env"
+    environment_values: >-
+      {{ dict(lookup('ansible.builtin.file', values_file).splitlines()
+      | select('match', '[A-Z0-9_]+=') | map('split', '=', 1)) }}
 
   pre_tasks:
-    - name: Refuse a placeholder before anything is applied
+    # The name decides how the gateway is reached (roles/gateway/vars/main.yml).
+    - name: Refuse an environment this playbook does not know
       ansible.builtin.assert:
-        that: checked_values | dict2items | selectattr('value', 'search', 'REPLACE') | list | length == 0
+        that: platform_environment in ['local', 'staging', 'production']
+        fail_msg: platform_environment is local, staging or production.
+        quiet: true
+
+    - name: Refuse a placeholder before anything is applied
+      vars:
+        placeholders: >-
+          {{ checked_values | combine(copied_values if platform_environment == 'production' else {})
+          | dict2items | selectattr('value', 'search', 'REPLACE') | map(attribute='key') | list }}
+      ansible.builtin.assert:
+        that: placeholders | length == 0
         fail_msg: >-
-          {{ platform_environment }}'s inventory still has placeholders:
-          {{ checked_values | dict2items | selectattr('value', 'search', 'REPLACE') | map(attribute='key') | join(', ') }}.
-          The addresses are the founder's answer to KAT-648 §8 Q2, and the gateway's
+          {{ platform_environment }}'s inventory still has placeholders: {{ placeholders | join(', ') }}.
+          The addresses are the founder's answer to KAT-648 §8 Q2, and production's public
           address comes from Terraform's outputs.
         quiet: true
 
@@ -49,15 +68,45 @@
         fail_msg: admin_host must be a name of its own, not the app's or the MCP host's (tcm KAT-679).
         quiet: true
 
-    - name: Refuse an issuer or an exposure this playbook does not know
+    - name: Refuse an issuer this playbook does not know, or a public gateway with no address
       ansible.builtin.assert:
         that:
           - public_issuer in ['katachi-local-ca', 'letsencrypt']
           - public_issuer != 'letsencrypt' or acme_email | length > 0
-          - gateway_service_type in ['NodePort', 'LoadBalancer']
-          - gateway_service_type != 'LoadBalancer' or (gateway_ip_name | length > 0 and gateway_ip_resource_group | length > 0)
-        fail_msg: Check public_issuer, acme_email, gateway_service_type and the gateway's address in the inventory.
+          - platform_environment != 'production' or (gateway_ip_name | length > 0 and gateway_ip_resource_group | length > 0)
+        fail_msg: Check public_issuer, acme_email and the gateway's address in the inventory.
         quiet: true
+
+    # tcm KAT-695: minikube needs nothing of Terraform's.
+    - name: Look for the file of what Terraform made
+      ansible.builtin.stat:
+        path: "{{ values_file }}"
+      register: values_written
+      when: platform_environment != 'local'
+
+    - name: Refuse an environment whose values nobody has written yet
+      ansible.builtin.assert:
+        that: values_written.stat.exists
+        fail_msg: >-
+          {{ platform_environment }} has no values yet. Run overlay_values.py for it first, from the machine
+          that has Terraform's state. It writes {{ values_file }}.
+        quiet: true
+      when: platform_environment != 'local'
+
+    # How a certificate is proved, and on staging where its gateway answers.
+    - name: Refuse a file from before this playbook read what it reads now
+      vars:
+        values_read: >-
+          {{ ['AZURE_SUBSCRIPTION_ID', 'CLUSTER_RESOURCE_GROUP', 'ACME_ZONE', 'CERT_MANAGER_CLIENT_ID']
+          + (['GATEWAY_ADDRESS', 'GATEWAY_SUBNET'] if platform_environment == 'staging' else []) }}
+        values_missing: "{{ values_read | difference(environment_values.keys()) }}"
+      ansible.builtin.assert:
+        that: values_missing | length == 0
+        fail_msg: >-
+          {{ platform_environment }}'s file of values names no {{ values_missing | join(', ') }}: it was written
+          before this playbook read that. Run overlay_values.py again. It writes {{ values_file }}.
+        quiet: true
+      when: platform_environment != 'local'
 
   tasks:
     - name: Install Envoy Gateway

@@ -7,9 +7,10 @@
     chart_version: "{{ certificates_version }}"
     chart_sha256: "{{ certificates_chart_sha256 }}"
 
-# After Envoy Gateway: cert-manager reads the Gateway API only if its CRDs exist
-# when it starts.
-- name: Install cert-manager, with its CRDs and the Gateway API solver
+# The label lets it sign in to Azure as itself, which is how it writes a certificate's proof into
+# the DNS (tcm KAT-695 T-002). Its Gateway API part is off: it answered over HTTP on the public
+# gateway, and wrote routes there to do it.
+- name: Install cert-manager, with its CRDs
   kubernetes.core.helm:
     name: cert-manager
     chart_ref: "{{ chart_path }}"
@@ -22,8 +23,5 @@
       crds:
         enabled: true
         keep: true
-      config:
-        apiVersion: controller.config.cert-manager.io/v1alpha1
-        kind: ControllerConfiguration
-        gatewayAPI:
-          enabled: true
+      podLabels:
+        azure.workload.identity/use: "true"

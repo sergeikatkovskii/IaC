@@ -30,7 +30,7 @@ KbdInteractiveAuthentication no
 PermitRootLogin no
 AuthorizedKeysFile none
 AllowTcpForwarding local
-PermitOpen ${leads_to}
+PermitOpen ${join(" ", leads_to)}
 GatewayPorts no
 AllowAgentForwarding no
 AllowStreamLocalForwarding no

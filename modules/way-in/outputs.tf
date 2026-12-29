@@ -27,14 +27,14 @@ output "may_run" {
 }
 
 output "leads_to" {
-  description = "The one place a connection through the machine may lead to. Held by modules/environment's tests, and what the sign-in file says of it by this module's."
-  value       = local.leads_to
+  description = "Where a connection through the machine may lead, and nowhere else. Held by modules/environment's tests, and what the sign-in file says of it by this module's."
+  value       = tolist(local.leads_to)
 }
 
 output "lets_through" {
   description = "Every rule that lets something through, in the order Azure reads them. Held by modules/environment's tests."
   value = tolist([
     for rule in { for r in azurerm_network_security_group.this.security_rule : format("%s %04d", r.direction, r.priority) => r if r.access == "Allow" } :
-    rule.direction == "Inbound" ? "in ${rule.destination_port_range} from ${rule.source_address_prefix}" : "out ${rule.destination_port_range} to ${rule.destination_address_prefix}"
+    rule.direction == "Inbound" ? "in ${rule.destination_port_range} from ${rule.source_address_prefix}" : "out ${rule.destination_port_range != null ? rule.destination_port_range : join(", ", rule.destination_port_ranges)} to ${rule.destination_address_prefix}"
   ])
 }

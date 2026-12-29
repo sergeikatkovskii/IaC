@@ -69,3 +69,43 @@
       status: "True"
     wait_timeout: 300
   when: not ansible_check_mode
+
+# tcm KAT-695 T-001 (ARD-070): staging isn't on the internet, and that is read here from the
+# cluster and not from this repository, in a dry run too. The production one is public by design,
+# and minikube's is a port of its node.
+- name: Read how a private gateway is reached
+  kubernetes.core.k8s_info:
+    context: "{{ kube_context }}"
+    api_version: v1
+    kind: Service
+    namespace: "{{ gateway_namespace }}"
+    label_selectors:
+      - "gateway.envoyproxy.io/owning-gateway-name={{ gateway_name }}"
+  register: gateway_services
+  when: gateway_exposures[platform_environment] == 'private'
+
+- name: Refuse a private gateway that has any other address
+  vars:
+    gateway_found: "{{ gateway_services.resources | default([]) }}"
+    gateway_found_addresses: >-
+      {{ gateway_found | map(attribute='status.loadBalancer.ingress', default=[]) | flatten
+      | map(attribute='ip', default='a name') | list }}
+    gateway_found_internal: >-
+      {{ gateway_found | map(attribute='metadata.annotations', default={}) | map('dict2items') | flatten
+      | selectattr('key', 'equalto', 'service.beta.kubernetes.io/azure-load-balancer-internal')
+      | map(attribute='value') | list }}
+  ansible.builtin.assert:
+    that:
+      - (ansible_check_mode and gateway_found | length == 0) or gateway_found | length == 1
+      - gateway_found | rejectattr('spec.type', 'equalto', 'LoadBalancer') | list | length == 0
+      - gateway_found | selectattr('spec.externalIPs', 'defined') | list | length == 0
+      - gateway_found | length == 0 or gateway_found_internal == ['true']
+      - gateway_found | length == 0 or gateway_found_addresses == [environment_values.GATEWAY_ADDRESS]
+    fail_msg: >-
+      The gateway of {{ platform_environment }} must be reached at {{ environment_values.GATEWAY_ADDRESS }}, inside
+      the network, and nowhere else. {{ gateway_namespace }} has {{ gateway_found | length }} Service(s) for
+      {{ gateway_name }}: {{ gateway_found | map(attribute='spec.type') | join(', ') or 'none' }}, with
+      {{ gateway_found_addresses | join(', ') or 'no address' }}. Release nothing on it: look at EnvoyProxy
+      {{ gateway_class_name }} in {{ edge_namespace }} first.
+    quiet: true
+  when: gateway_exposures[platform_environment] == 'private'

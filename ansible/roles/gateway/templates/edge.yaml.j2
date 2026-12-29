@@ -9,9 +9,10 @@ kind: Namespace
 metadata:
   name: {{ edge_namespace }}
 ---
-# How Envoy's Service is exposed: a NodePort on minikube, and on AKS a load
-# balancer on the static address Terraform made. Local keeps the client's own
-# address, so each per-IP cap is per IP (KAT-S9). And TLS 1.3 towards every
+# How Envoy's Service is exposed: roles/gateway/vars/main.yml says it for each environment
+# (tcm KAT-695). Without `azure-load-balancer-internal` Azure would make a public load
+# balancer, so a word this file doesn't know ends at a port of the node. Local keeps the
+# client's own address, so each per-IP cap is per IP (KAT-S9). And TLS 1.3 towards every
 # upstream (ARD-043): Envoy's own default floor there is TLS 1.2.
 #
 # And what is written down of a visit: when it came, from which network address, and the
@@ -49,12 +50,17 @@ spec:
       envoyDeployment:
         replicas: {{ envoy_replicas }}
       envoyService:
-        type: {{ gateway_service_type }}
+        type: {{ 'LoadBalancer' if gateway_exposures[platform_environment] in ['public', 'private'] else 'NodePort' }}
         externalTrafficPolicy: Local
-{% if gateway_service_type == 'LoadBalancer' %}
+{% if gateway_exposures[platform_environment] == 'public' %}
         annotations:
           service.beta.kubernetes.io/azure-pip-name: "{{ gateway_ip_name }}"
           service.beta.kubernetes.io/azure-load-balancer-resource-group: "{{ gateway_ip_resource_group }}"
+{% elif gateway_exposures[platform_environment] == 'private' %}
+        annotations:
+          service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+          service.beta.kubernetes.io/azure-load-balancer-ipv4: "{{ environment_values.GATEWAY_ADDRESS }}"
+          service.beta.kubernetes.io/azure-load-balancer-internal-subnet: "{{ environment_values.GATEWAY_SUBNET }}"
 {% endif %}
 ---
 apiVersion: gateway.networking.k8s.io/v1
@@ -77,7 +83,7 @@ metadata:
 spec:
   gatewayClassName: {{ gateway_class_name }}
   listeners:
-    # Plain HTTP exists only to redirect, and to answer an ACME challenge.
+    # Plain HTTP exists only to redirect.
     - name: http
       protocol: HTTP
       port: 80

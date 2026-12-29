@@ -34,8 +34,8 @@ run "the_records_go_into_the_zone_served_here" {
   }
 
   assert {
-    condition     = azurerm_dns_txt_record.dmarc[0].name == "_dmarc" && [for r in azurerm_dns_txt_record.dmarc[0].record : r.value] == ["v=DMARC1; p=reject"]
-    error_message = "Nobody else sends in the name of a zone that is ours alone, so mail that fails the check is refused."
+    condition     = azurerm_dns_txt_record.dmarc[0].name == "_dmarc" && [for r in azurerm_dns_txt_record.dmarc[0].record : r.value] == ["v=DMARC1; p=reject; adkim=s; aspf=s"]
+    error_message = "Nobody else sends in the name of a zone that is ours alone, so mail that fails the check is refused. And no name below it speaks for it: cert-manager may write a text there (modules/acme)."
   }
 
   assert {
@@ -82,8 +82,8 @@ run "where_the_dns_is_elsewhere_nothing_is_written" {
   # It judges everybody's mail at the domain, the founder's own too, so it is no part of the
   # list, and the weakest one there is.
   assert {
-    condition     = strcontains(output.records_to_read, "only if example.test has no _dmarc record yet") && strcontains(output.records_to_read, "v=DMARC1; p=none")
-    error_message = "The DMARC record of a domain that others send from is never replaced, and starts by refusing nothing."
+    condition     = strcontains(output.records_to_read, "only if example.test has no _dmarc record yet") && strcontains(output.records_to_read, "v=DMARC1; p=none; adkim=s; aspf=s")
+    error_message = "The DMARC record of a domain that others send from is never replaced, and starts by refusing nothing. But no name below the domain speaks for it."
   }
 }
 

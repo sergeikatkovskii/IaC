@@ -15,6 +15,11 @@ mcp_host      = "REPLACE-production-mcp-host"
 admin_host    = "REPLACE-production-admin-host"
 dns_zone_name = ""
 
+# tcm KAT-695 T-002 (ARD-070): a record proves the certificate, in a small zone that holds nothing
+# else: acme. and the domain the addresses above are in. That domain's DNS is at GoDaddy, so
+# `terraform output -raw acme_records` prints the six records to type there.
+acme_zone_name = "REPLACE-acme.the-products-domain"
+
 # tcm KAT-684 T-004: mail comes from donotreply@katachi.io, through Amazon's service (SES,
 # Ohio): the founder's two answers of 2026-12-25. katachi.io is kept at GoDaddy, so no record
 # is written: `terraform output -raw mail_records` prints them to type there. Amazon shows

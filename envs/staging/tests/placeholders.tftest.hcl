@@ -70,7 +70,7 @@ run "productions_pipeline_may_read_the_images" {
   }
 
   assert {
-    condition     = module.katachi.registry_puller_names == tolist(["kubelet", "production-pipeline"])
+    condition     = module.katachi.registry_puller_names == tolist(["a-visitors-door", "kubelet", "production-pipeline"])
     error_message = "What staging.local.tfvars gives reaches the registry."
   }
 }
@@ -130,5 +130,110 @@ run "only_stagings_two_workflows_run_on_its_machine" {
   assert {
     condition     = module.katachi.way_in_may_run == tolist(["sergeikatkovskii/tcm/.github/workflows/deploy.yml@refs/heads/*", "sergeikatkovskii/tcm/.github/workflows/first-boot.yml@refs/heads/*"])
     error_message = "A release and a first boot, from any branch: staging takes what is about to be merged too (tcm's staging-power.yml stays with GitHub's machines)."
+  }
+}
+
+# tcm KAT-695 (ARD-070): staging is for us alone. A plan of this root that declared itself
+# production would put it on the internet, and fails here.
+run "nobody_reaches_staging_from_the_internet" {
+  command = plan
+
+  variables {
+    subscription_id    = "00000000-0000-0000-0000-000000000000"
+    operator_ip_ranges = ["203.0.113.7"]
+  }
+
+  assert {
+    condition     = output.gateway_ip_name == "" && output.gateway_ip_resource_group == "" && output.gateway_ip_address == ""
+    error_message = "staging's gateway has no public address."
+  }
+
+  assert {
+    condition     = output.gateway_address == "10.40.9.84" && output.gateway_subnet_name == "katachi-staging-gateway"
+    error_message = "It answers inside the network, and tcm's environment.env says where."
+  }
+
+  # tcm KAT-695 T-006: which part of the network a program may call the database in.
+  assert {
+    condition     = output.database_cidr == "10.40.8.0/24"
+    error_message = "tcm's environment.env gives the network rules the database's range."
+  }
+}
+
+# tcm KAT-695 T-008 (ARD-070 §8), the founder on 2026-12-29: on the days that the founder names, an
+# investor uses staging through a web app that Microsoft runs, with its sign-in in front. A command
+# makes it. What it needs is here from the first apply.
+run "a_visitors_door_can_be_opened_here" {
+  command = plan
+
+  variables {
+    subscription_id    = "00000000-0000-0000-0000-000000000000"
+    operator_ip_ranges = ["203.0.113.7"]
+  }
+
+  override_resource {
+    target          = module.katachi.random_string.suffix
+    override_during = plan
+    values          = { result = "ab12c" }
+  }
+
+  override_resource {
+    target          = module.katachi.module.edge.azurerm_dns_zone.this
+    override_during = plan
+    values = {
+      id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-staging/providers/Microsoft.Network/dnsZones/staging.katachi.io"
+      name_servers = ["ns1-01.azure-dns.com."]
+    }
+  }
+
+  override_resource {
+    target          = module.katachi.module.door[0].azurerm_resource_group.this
+    override_during = plan
+    values          = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-staging-door" }
+  }
+
+  override_resource {
+    target          = module.katachi.module.power[0].azurerm_user_assigned_identity.power
+    override_during = plan
+    values = {
+      id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-staging/providers/Microsoft.ManagedIdentity/userAssignedIdentities/katachi-staging-power"
+      principal_id = "22222222-0000-0000-0000-000000000001"
+      client_id    = "22222222-0000-0000-0000-000000000003"
+    }
+  }
+
+  assert {
+    condition     = output.door == "katachi-staging-door" && output.door_site == "katachi-staging-door-ab12c"
+    error_message = "tcm's environment.env says what the command makes, and where."
+  }
+
+  assert {
+    condition     = module.katachi.door_taken_away_by == tolist(["22222222-0000-0000-0000-000000000001 in katachi-staging-door", "22222222-0000-0000-0000-000000000001 in staging.katachi.io"])
+    error_message = "And the job that puts staging to sleep takes it away, with its name."
+  }
+}
+
+# tcm KAT-695 T-002 (ARD-070 §3): Let's Encrypt can't visit a staging that isn't on the internet.
+# Its certificate is proved by a record, in a small zone inside the one that is served here.
+run "stagings_certificate_is_proved_in_a_zone_of_its_own" {
+  command = plan
+
+  variables {
+    subscription_id    = "00000000-0000-0000-0000-000000000000"
+    operator_ip_ranges = ["203.0.113.7"]
+  }
+
+  override_resource {
+    target          = module.katachi.module.acme.azurerm_dns_zone.proofs
+    override_during = plan
+    values = {
+      id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/katachi-staging/providers/Microsoft.Network/dnsZones/acme.staging.katachi.io"
+      name_servers = ["ns1-01.azure-dns.com.", "ns2-01.azure-dns.net.", "ns3-01.azure-dns.org.", "ns4-01.azure-dns.info."]
+    }
+  }
+
+  assert {
+    condition     = output.acme_zone_name == "acme.staging.katachi.io" && strcontains(output.acme_records, "Written into the zone staging.katachi.io")
+    error_message = "The committed values: nobody types anything for staging."
   }
 }

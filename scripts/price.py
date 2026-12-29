@@ -28,7 +28,8 @@ something out is worse than no total.
 balancer and an outbound address in its own resource group, so no plan shows
 them, and both bill every hour, a stopped cluster included. They were left out
 until 2026-11-07, 21.90 USD a month low (KAT-648 T-005). A private control
-address is one more of them (tcm KAT-688 T-001).
+address is one more of them (tcm KAT-688 T-001), and so is the load balancer of a
+gateway with a private address (tcm KAT-695 T-001).
 
 Exit codes: 0 priced and within the ceiling (or no ceiling given); 1 over the
 ceiling; 2 refused.
@@ -55,6 +56,7 @@ DAYS_PER_MONTH = HOURS_PER_MONTH / 24
 FREE = frozenset({
     "azurerm_consumption_budget_subscription",
     "azurerm_dns_a_record",
+    "azurerm_dns_ns_record",  # tcm KAT-695 T-002: what hands the certificates' zone over
     # tcm KAT-684 T-004: mail's records. Amazon sends the mail and bills for it apart: 0.10
     # USD for 1,000 messages and nothing a month (its pricing page, 2026-12-25).
     "azurerm_dns_txt_record",
@@ -75,9 +77,11 @@ FREE = frozenset({
     "azurerm_monitor_data_collection_rule",
     "azurerm_monitor_data_collection_rule_association",
     "azurerm_monitor_action_group",
+    "azurerm_monitor_activity_log_alert",  # tcm KAT-695 T-003: Azure takes nothing for one
     "azurerm_monitor_diagnostic_setting",
     # tcm KAT-688 T-002: what comes with the machine that leads to the cluster. The machine and
-    # its disk have a rule; a Bastion isn't in any plan, because a command makes it.
+    # its disk have a rule; a Bastion isn't in any plan, because a command makes it, and
+    # neither is a visitor's door (tcm KAT-695 T-008).
     "azurerm_network_interface",
     "azurerm_network_security_group",
     "azurerm_subnet_network_security_group_association",
@@ -88,7 +92,6 @@ FREE = frozenset({
     "azurerm_role_assignment",
     "azurerm_role_definition",  # KAT-648 T-005: staging's switch
     "azurerm_storage_container",
-    "azurerm_subnet",
     "azurerm_user_assigned_identity",
     "azurerm_virtual_network",
     "random_string",
@@ -247,10 +250,31 @@ def price_cluster(resource: Resource, book: PriceBook) -> list:
     return charges + aks_own_network(resource, book, region)
 
 
+def load_balancer_hour(book: PriceBook):
+    """One hour of a Standard load balancer with up to five rules, and its unit."""
+    meter = "Standard Included LB Rules and Outbound Rules"
+    return book.one(
+        "serviceName eq 'Load Balancer' and armRegionName eq 'Global' and priceType eq 'Consumption'",
+        lambda i: i["skuName"] == "Standard" and i["meterName"] == meter,
+        f"AKS's load balancer ({meter})",
+    )
+
+
+def price_subnet(resource: Resource, book: PriceBook) -> list:
+    """A part of the network costs nothing. The gateway's own is there only where the gateway has
+    a private address (modules/network), and for such a Service AKS makes a load balancer beside
+    the cluster's: it bills by the hour, a stopped cluster included (tcm KAT-695 T-001)."""
+    if not resource.address.endswith("azurerm_subnet.gateway[0]"):
+        return []
+    hourly, unit = load_balancer_hour(book)
+    return [Charge(resource.address, resource.type, "the private gateway's own load balancer, outside the plan", hourly,
+                   unit, HOURS_PER_MONTH, HOURS_PER_MONTH)]
+
+
 def aks_own_network(resource: Resource, book: PriceBook, region: str) -> list:
     """What AKS makes in its own resource group, which no plan shows. With
     outbound_type "loadBalancer" (Azure's default, and modules/cluster's) it makes
-    a Standard load balancer, which the gateway's address sits on too, and one
+    a Standard load balancer, which a public gateway's address sits on too, and one
     outbound address unless the profile says otherwise. Up to five rules are one
     price: the gateway's two and the way out's one are three. The data through it
     is billed by the gigabyte, like the internet traffic nothing here prices.
@@ -263,12 +287,7 @@ def aks_own_network(resource: Resource, book: PriceBook, region: str) -> list:
         raise Refused(f"no rule prices AKS's {sku} load balancer")
     if way_out != "loadBalancer":
         raise Refused(f"no rule prices AKS's outbound type {way_out}, which makes something else to bill")
-    meter = "Standard Included LB Rules and Outbound Rules"
-    hourly, unit = book.one(
-        "serviceName eq 'Load Balancer' and armRegionName eq 'Global' and priceType eq 'Consumption'",
-        lambda i: i["skuName"] == "Standard" and i["meterName"] == meter,
-        f"AKS's load balancer ({meter})",
-    )
+    hourly, unit = load_balancer_hour(book)
     charges = [Charge(resource.address, resource.type, "AKS's own load balancer, outside the plan", hourly, unit,
                       HOURS_PER_MONTH, HOURS_PER_MONTH)]
     if resource.after.get("private_cluster_enabled"):
@@ -414,6 +433,7 @@ RULES = {
     "azurerm_postgresql_flexible_server": price_postgres,
     "azurerm_container_registry": price_registry,
     "azurerm_public_ip": price_public_ip,
+    "azurerm_subnet": price_subnet,
     "azurerm_log_analytics_workspace": price_log_workspace,
     "azurerm_private_dns_zone": price_dns_zone("Private Zone"),
     "azurerm_dns_zone": price_dns_zone("Public Zone"),
@@ -469,6 +489,7 @@ def price(plan: dict, book: PriceBook) -> dict:
     charges = [c for r in resources if r.type in RULES for c in RULES[r.type](r, book)]
     if len(book.currencies) > 1:
         raise Refused(f"prices came in more than one currency: {sorted(book.currencies)}")
+    charged = {c.address for c in charges}
     return {
         "currency": book.currencies.pop() if book.currencies else "USD",
         "monthly_minimum": round(sum(c.monthly_min for c in charges), 2),
@@ -480,7 +501,7 @@ def price(plan: dict, book: PriceBook) -> dict:
         ],
         "usage_priced": [{"address": r.address, "type": r.type, "billed_by": billed_by(r)}
                          for r in resources if billed_by(r) is not None],
-        "free": sum(1 for r in resources if r.type in FREE),
+        "free": sum(1 for r in resources if billed_by(r) is None and r.address not in charged),
     }
 
 

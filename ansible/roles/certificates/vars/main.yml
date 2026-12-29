@@ -1,0 +1,12 @@
+---
+# tcm KAT-695 T-002 (ARD-070 §3): what has to be in the public DNS before Let's Encrypt can prove
+# our two names. modules/acme makes these records, or prints them for a person to type.
+certificates_proofs:
+  - kind: NS
+    name: "{{ environment_values.ACME_ZONE }}"
+  - kind: CNAME
+    name: "_acme-challenge.{{ app_host }}"
+    leads_to: "app.{{ environment_values.ACME_ZONE }}"
+  - kind: CNAME
+    name: "_acme-challenge.{{ mcp_host }}"
+    leads_to: "mcp.{{ environment_values.ACME_ZONE }}"

@@ -20,6 +20,7 @@ module "katachi" {
   dns_zone_name      = var.dns_zone_name
   operator_ip_ranges = var.operator_ip_ranges
 
+  acme_zone_name   = var.acme_zone_name
   mail_domain      = var.mail_domain
   mail_dkim_values = var.mail_dkim_values
 

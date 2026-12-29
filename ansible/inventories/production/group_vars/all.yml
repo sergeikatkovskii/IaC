@@ -13,15 +13,14 @@ app_host: REPLACE-production-app-host
 mcp_host: REPLACE-production-mcp-host
 admin_host: REPLACE-production-admin-host
 
-# Let's Encrypt, answered over HTTP on the gateway itself (cert-manager's Gateway API
-# solver). The address it mails about expiring certificates:
+# Let's Encrypt, which reads the proof in the DNS and never visits (tcm KAT-695 T-002). The
+# address it mails about expiring certificates:
 public_issuer: letsencrypt
 acme_email: REPLACE-acme-contact-email
 
 # The static address Terraform made for the gateway (outputs gateway_ip_name and
 # gateway_ip_resource_group). Envoy keeps the client's own address
 # (externalTrafficPolicy Local), so each per-IP cap is per IP (KAT-S9).
-gateway_service_type: LoadBalancer
 gateway_ip_name: REPLACE-terraform-output-gateway_ip_name
 gateway_ip_resource_group: REPLACE-terraform-output-gateway_ip_resource_group
 envoy_replicas: 2

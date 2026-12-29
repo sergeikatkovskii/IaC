@@ -32,12 +32,17 @@ variable "cluster_subnet_prefix" {
 
 variable "gateway_address" {
   type        = string
-  description = "Our own public address. A release asks whether it leads from plain HTTP to HTTPS (tcm's deploy/edge_checks.sh)."
+  description = "Where our own gateway answers. A release asks whether it leads from plain HTTP to HTTPS (tcm's deploy/edge_checks.sh)."
+}
+
+variable "public_gateway" {
+  type        = bool
+  description = "False where the gateway has no public address. Then a connection through the machine may lead to it too, or nobody could open the app (tcm KAT-695)."
 }
 
 variable "control_address" {
   type        = string
-  description = "The cluster's private name: the one place a connection through the machine may lead to."
+  description = "The cluster's private name. A connection through the machine leads there."
 
   validation {
     condition     = can(regex("^[a-z0-9.-]+\\.privatelink\\.[a-z0-9]+\\.azmk8s\\.io$", var.control_address))
@@ -47,7 +52,7 @@ variable "control_address" {
 
 variable "admin_object_ids" {
   type        = list(string)
-  description = "Who may sign in: they are this machine's administrators, and each opens the way to the cluster's control address."
+  description = "Who may sign in: they are this machine's administrators, and each opens the way to where it leads."
 
   validation {
     condition     = length(var.admin_object_ids) > 0
