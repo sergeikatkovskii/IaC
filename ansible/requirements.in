@@ -5,5 +5,5 @@
 # requirements.lock is generated from this file with every hash:
 #   pip-compile --generate-hashes --allow-unsafe --pip-args "--uploaded-prior-to P7D" \
 #     -o requirements.lock requirements.in
-ansible-core==2.19.14
+ansible-core==2.21.7
 kubernetes==37.0.1

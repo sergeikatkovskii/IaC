@@ -32,8 +32,8 @@ jobs:
           persist-credentials: false
 
       # The runner's own Python 3.12. ansible-lint comes at the same Ansible as the
-      # playbook's, every hash checked, and kubernetes.core from its checksummed
-      # archive (bootstrap.sh).
+      # playbook's, every hash checked, and kubernetes.core at one commit of its own
+      # repository (bootstrap.sh).
       - name: The linter, from the hashed lock
         run: LOCK=requirements-lint.lock ./bootstrap.sh
 

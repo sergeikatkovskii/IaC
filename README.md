@@ -212,7 +212,7 @@ has a test that reads its committed tfvars and fails unless they are refused.
 **Nothing newer than a week, and nothing unpinned** (ARD-059 §2):
 - **Providers:** constraints admit patches only (`~> 5.12.0`), and `.terraform.lock.hcl`, committed in every module and root, holds the macOS and Linux hashes.
 - **Charts:** pinned by version and by their archive's SHA-256, checked before install.
-- **Ansible:** ansible-core and its Python dependencies come from `requirements.lock`, with every hash; the collection comes from `collections.lock`.
+- **Ansible:** ansible-core and its Python dependencies come from `requirements.lock`, with every hash. The collection comes from its own repository on GitHub, at the commit that `requirements.yml` names, and never from Ansible Galaxy, which was broken into in December 2026.
 - **GitHub Actions:** pinned by commit SHA, with a test that refuses a tag.
 
 **`*.tfstate` is never committed, and no saved plan.** State can hold secrets in plaintext, and a plan holds

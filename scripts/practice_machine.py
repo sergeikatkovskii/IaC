@@ -173,7 +173,9 @@ def from_terraform(control_address=CONTROL_ADDRESS, repository=REPOSITORY, may_r
       bastion = local.bastion_id, address = local.address_id,
       without_swap = "#cloud-config\\n${yamlencode({ for k, v in yamldecode(local.cloud_init) : k => v if k != "swap" })}",
     }))"""
-    if not (MODULE / ".terraform").is_dir():
+    # A folder alone is no plug-in, and Terraform installs nothing over a link that leads nowhere.
+    if not any((MODULE / ".terraform" / "providers").glob("*/*/*/*/*/terraform-provider-*")):
+        shutil.rmtree(MODULE / ".terraform", ignore_errors=True)
         subprocess.run(["terraform", f"-chdir={MODULE}", "init", "-backend=false", "-input=false", "-lockfile=readonly"],
                        check=True, capture_output=True)
     done = subprocess.run(["terraform", f"-chdir={MODULE}", "console", *(f"-var={k}={v}" for k, v in given.items())],

@@ -1,5 +1,8 @@
-# Collections, each pinned exactly; collections.lock holds each tarball's SHA-256,
-# and bootstrap.sh refuses a download that does not match (ARD-059 §2).
+# Collections, each at one commit of its own repository, as a GitHub Action is pinned
+# (ARD-059 §2): a commit's name is made from what it holds, so nobody can put something
+# else behind it. Nothing comes from galaxy.ansible.com, which was broken into on
+# 2026-12-07 and taken offline on 2026-12-26.
 collections:
-  - name: kubernetes.core
-    version: "==6.6.0"
+  - name: https://github.com/ansible-collections/kubernetes.core.git
+    type: git
+    version: "e91b3171ea9bb55f2fc0c3fc7ab06fb571f05ddc"  # 6.6.0
