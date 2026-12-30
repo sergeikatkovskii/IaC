@@ -233,30 +233,6 @@ variable "tags" {
   default = {}
 }
 
-# tcm KAT-684 T-006: production builds nothing. Its pipeline copies the images staging ran,
-# so it may pull from staging's registry, its one right there. The id is production's own
-# output pipeline_principal_id: production is applied first, and then staging once more.
-variable "registry_reader_principal_ids" {
-  type        = map(string)
-  description = "name => object id of an identity outside this environment that may pull its images. Staging's holds production's pipeline; production's stays empty. Given in staging.local.tfvars, never committed."
-  default     = {}
-
-  validation {
-    condition     = length(var.registry_reader_principal_ids) == 0 || var.environment == "staging"
-    error_message = "Nobody outside production reads production's registry."
-  }
-
-  validation {
-    condition     = length(setintersection(keys(var.registry_reader_principal_ids), ["kubelet", "a-visitors-door"])) == 0
-    error_message = "kubelet and a-visitors-door are this environment's own names in the list of who may pull: give the reader another."
-  }
-
-  validation {
-    condition     = alltrue([for id in values(var.registry_reader_principal_ids) : can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", id))])
-    error_message = "A reader is named by its object id: production's output pipeline_principal_id."
-  }
-}
-
 variable "power_schedule" {
   type        = bool
   description = "KAT-648 T-005: staging is turned off on a schedule and on demand, by a sign-in that may only read, start and stop its cluster, database and way in, and remove a Bastion (modules/power). Never production."

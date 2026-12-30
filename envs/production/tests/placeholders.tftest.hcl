@@ -57,9 +57,9 @@ run "the_committed_shape_is_two_reserved_nodes_and_the_smallest_database" {
   }
 
   # tcm KAT-684 T-006 (AC4): production's pipeline reads staging's registry, never the
-  # other way round. modules/environment refuses a reader here.
+  # other way round. No identity is made for a reader here (tcm KAT-695 T-009).
   assert {
-    condition     = module.katachi.registry_puller_names == tolist(["kubelet"])
+    condition     = module.katachi.registry_puller_names == tolist(["kubelet"]) && output.images_reader_client_id == null
     error_message = "Only production's own cluster reads production's registry."
   }
 

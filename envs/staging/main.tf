@@ -27,8 +27,6 @@ module "katachi" {
   first_boot_open = var.first_boot_open
   power_schedule  = var.power_schedule
 
-  registry_reader_principal_ids = var.registry_reader_principal_ids
-
   postgres_sku_name               = var.postgres_sku_name
   postgres_admin_password_version = var.postgres_admin_password_version
 

@@ -45,6 +45,16 @@ output "pipeline_principal_id" {
   value       = module.identities.pipeline_principal_id
 }
 
+# tcm KAT-695 T-009: whom a release to production signs in as to fetch this environment's images
+# (IMAGES_READER_CLIENT_ID). Null on production.
+output "images_reader_client_id" {
+  value = module.identities.images_reader_client_id
+}
+
+output "images_reader_principal_ids" {
+  value = module.identities.images_reader_principal_ids
+}
+
 output "cluster_name" {
   value = module.cluster.name
 }

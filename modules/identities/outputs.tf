@@ -19,3 +19,12 @@ output "pipeline_may" {
   description = "The pipeline's Azure roles, and on what. Held by modules/environment's tests."
   value       = tolist([for r in azurerm_role_assignment.pipeline : "${r.role_definition_name} on ${basename(r.scope)}"])
 }
+
+# tcm KAT-695 T-009. Null, and an empty list, where nobody else takes the images.
+output "images_reader_client_id" {
+  value = one(azurerm_user_assigned_identity.images_reader[*].client_id)
+}
+
+output "images_reader_principal_ids" {
+  value = azurerm_user_assigned_identity.images_reader[*].principal_id
+}

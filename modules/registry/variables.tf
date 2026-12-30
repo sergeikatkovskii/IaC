@@ -29,7 +29,7 @@ variable "sku" {
 
 variable "pull_principal_ids" {
   type        = map(string)
-  description = "name => principal id that may pull: the cluster's kubelet identity, and staging's one reader (modules/environment)."
+  description = "name => principal id that may pull: the cluster's kubelet identity, and on staging a visitor's door and production's release (modules/environment)."
   default     = {}
 }
 

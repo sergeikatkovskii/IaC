@@ -54,6 +54,29 @@ resource "azurerm_federated_identity_credential" "pipeline" {
   audience                  = [local.token_audience]
 }
 
+# tcm KAT-695 T-009: a release to production takes the images that staging ran. Each environment has a
+# tenant of its own at Microsoft, and an identity can't be used in another one. So this environment
+# keeps one for it, which a GitHub job in that other environment signs in as, and nobody else. All it
+# may do is pull from the registry (modules/environment).
+resource "azurerm_user_assigned_identity" "images_reader" {
+  count = var.images_for == "" ? 0 : 1
+
+  name                = "${var.name_prefix}-images-reader"
+  resource_group_name = var.resource_group_name
+  location            = var.location
+  tags                = var.tags
+}
+
+resource "azurerm_federated_identity_credential" "images_reader" {
+  count = length(azurerm_user_assigned_identity.images_reader)
+
+  name                      = "github-${var.images_for}"
+  user_assigned_identity_id = azurerm_user_assigned_identity.images_reader[0].id
+  issuer                    = azurerm_federated_identity_credential.pipeline.issuer
+  subject                   = "repo:${var.github_repository}:environment:${var.images_for}"
+  audience                  = [local.token_audience]
+}
+
 # The pipeline's Azure roles, all of them. At cluster scope it may only fetch its
 # sign-in configuration, and on the machine that a release's last part runs on it may only see
 # whether that is awake (tcm KAT-688 T-005). Inside the cluster it holds the one release Role, which a

@@ -40,7 +40,8 @@ If Azure says the name is taken, change `name` in `terraform.tfvars`: it is also
 resource's subdomain, unique across Azure.
 
 1. **The subscription's id, read from Azure and never printed**, as tcm's
-   `docs/runbooks/staging.md` step 2 reads it. Then the local values file, which
+   `docs/runbooks/staging.md` step 2 reads it, with `az` in staging's tenant (its step 0).
+   Then the local values file, which
    `.gitignore` keeps on your machine: the two values this public repository never holds.
    The address is the one the live check runs from, as a bare IP.
 
@@ -53,8 +54,8 @@ resource's subdomain, unique across Azure.
      > envs/customer-ai/customer-ai.local.tfvars
    ```
 
-2. **Plan, price, apply.** `init` is told the subscription because `az`'s default one on
-   this machine is another (the staging runbook's step 5 says the same).
+2. **Plan, price, apply.** `init` is told the subscription because a backend block can't
+   take a variable, and this one must not hold the id (the staging runbook's step 5 says the same).
 
    ```bash
    terraform -chdir=envs/customer-ai init -backend-config="subscription_id=$SUB"

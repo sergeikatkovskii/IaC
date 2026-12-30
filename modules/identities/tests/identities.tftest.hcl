@@ -82,6 +82,71 @@ run "the_pipelines_two_azure_roles_change_nothing" {
   }
 }
 
+# tcm KAT-695 T-009: a release to production takes the images that staging ran. Its own identity is of
+# another tenant, where Azure can give it no right. So staging has one for it.
+run "another_environments_release_fetches_images_as_an_identity_of_ours" {
+  command = plan
+
+  variables {
+    images_for = "production"
+  }
+
+  assert {
+    condition     = length(azurerm_user_assigned_identity.images_reader) == 1 && azurerm_user_assigned_identity.images_reader[0].name == "katachi-test-images-reader"
+    error_message = "One identity more, by a name that says what it is for."
+  }
+
+  assert {
+    condition     = length(azurerm_federated_identity_credential.images_reader) == 1 && azurerm_federated_identity_credential.images_reader[0].subject == "repo:sergeikatkovskii/tcm:environment:production"
+    error_message = "Only a GitHub job in the repository's production environment, which main alone may use, signs in as it."
+  }
+
+  assert {
+    condition     = azurerm_federated_identity_credential.images_reader[0].issuer == "https://token.actions.githubusercontent.com" && azurerm_federated_identity_credential.images_reader[0].audience == tolist(["api://AzureADTokenExchange"])
+    error_message = "It trusts GitHub's tokens for that exchange, and nobody else's."
+  }
+
+  assert {
+    condition     = output.pipeline_may == tolist(["Azure Kubernetes Service Cluster User Role on aks", "Reader on katachi-test-way-in"]) && length(output.images_reader_principal_ids) == 1
+    error_message = "It holds none of the pipeline's roles. What it may do is said where the registry is."
+  }
+}
+
+run "without_one_nobody_elses_job_signs_in_here" {
+  command = plan
+
+  assert {
+    condition     = length(azurerm_user_assigned_identity.images_reader) == 0 && length(azurerm_federated_identity_credential.images_reader) == 0
+    error_message = "An environment whose images nobody takes has no such identity."
+  }
+
+  assert {
+    condition     = output.images_reader_client_id == null && length(output.images_reader_principal_ids) == 0
+    error_message = "And names none."
+  }
+}
+
+run "nobody_takes_productions_images" {
+  command = plan
+
+  variables {
+    github_environment = "production"
+    images_for         = "production"
+  }
+
+  expect_failures = [var.images_for]
+}
+
+run "and_staging_takes_nobodys" {
+  command = plan
+
+  variables {
+    images_for = "staging"
+  }
+
+  expect_failures = [var.images_for]
+}
+
 run "every_identity_has_a_client_id_out" {
   command = plan
 

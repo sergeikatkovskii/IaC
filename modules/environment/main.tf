@@ -156,7 +156,9 @@ module "identities" {
   first_boot_open     = var.first_boot_open
   github_repository   = var.github_repository
   github_environment  = var.environment
-  tags                = local.tags
+  # Production builds nothing: it takes the images that staging ran (tcm KAT-684 T-006).
+  images_for = local.public ? "" : "production"
+  tags       = local.tags
 }
 
 module "registry" {
@@ -167,10 +169,11 @@ module "registry" {
   location            = var.location
   sku                 = var.registry_sku
   pull_principal_ids = merge(
-    var.registry_reader_principal_ids,
     { kubelet = module.cluster.kubelet_object_id },
     # tcm KAT-695 T-008: it runs the image that serves the app's pages.
     { for door in module.door : "a-visitors-door" => door.principal_id },
+    # tcm KAT-695 T-009: the copy, by digest, into production's own.
+    { for id in module.identities.images_reader_principal_ids : "productions-release" => id },
   )
   push_principal_ids = { pipeline = module.identities.pipeline_principal_id }
   tags               = local.tags

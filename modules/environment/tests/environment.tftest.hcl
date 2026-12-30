@@ -284,7 +284,7 @@ run "staging_has_a_visitors_door" {
   }
 
   assert {
-    condition     = module.registry.puller_names == tolist(["a-visitors-door", "kubelet"]) && module.registry.pusher_names == tolist(["pipeline"])
+    condition     = module.registry.puller_names == tolist(["a-visitors-door", "kubelet", "productions-release"]) && module.registry.pusher_names == tolist(["pipeline"])
     error_message = "It runs the image that serves the app's pages, and pushes none."
   }
 }
@@ -314,8 +314,8 @@ run "production_has_none" {
   }
 
   assert {
-    condition     = module.registry.puller_names == tolist(["kubelet"])
-    error_message = "And nobody but the cluster pulls its images."
+    condition     = module.registry.puller_names == tolist(["kubelet"]) && output.images_reader_client_id == null
+    error_message = "And nobody but the cluster pulls its images. No identity is made for anybody else (tcm KAT-695 T-009)."
   }
 }
 
@@ -720,75 +720,21 @@ run "production_has_no_unattended_switch" {
   expect_failures = [var.power_schedule]
 }
 
-# tcm KAT-684 T-006 (AC4): production runs the images staging ran, so its pipeline copies
-# them out of staging's registry. Reading is the one thing it may do there, and nothing of
-# staging's reaches production's.
-run "nobody_else_reads_a_registry_until_named" {
+# tcm KAT-684 T-006 (AC4) and KAT-695 T-009: production runs the images staging ran, so its release
+# copies them out of staging's registry. It reads them as an identity of staging's, because its own is
+# of another tenant. Reading is the one thing that may do, and nothing of staging's reaches production's.
+run "a_release_to_production_reads_stagings_images_and_pushes_none" {
   command = plan
 
   assert {
-    condition     = module.registry.puller_names == tolist(["a-visitors-door", "kubelet"]) && module.registry.pusher_names == tolist(["pipeline"])
-    error_message = "The cluster pulls, a visitor's door runs one of the images (tcm KAT-695 T-008), and this environment's own pipeline pushes."
-  }
-}
-
-run "productions_pipeline_reads_stagings_registry_and_pushes_nothing" {
-  command = plan
-
-  variables {
-    registry_reader_principal_ids = { production-pipeline = "44444444-4444-4444-4444-444444444444" }
-  }
-
-  assert {
-    condition     = module.registry.puller_names == tolist(["a-visitors-door", "kubelet", "production-pipeline"])
-    error_message = "The pipeline that is named reads the images."
+    condition     = module.registry.puller_names == tolist(["a-visitors-door", "kubelet", "productions-release"])
+    error_message = "The cluster pulls, a visitor's door runs one of the images (tcm KAT-695 T-008), and production's release copies them."
   }
 
   assert {
     condition     = module.registry.pusher_names == tolist(["pipeline"])
-    error_message = "And pushes none: only staging's own pipeline does."
+    error_message = "Only this environment's own pipeline pushes."
   }
-}
-
-run "nothing_outside_production_reads_its_registry" {
-  command = plan
-
-  variables {
-    environment                   = "production"
-    registry_reader_principal_ids = { staging-pipeline = "44444444-4444-4444-4444-444444444444" }
-  }
-
-  expect_failures = [var.registry_reader_principal_ids]
-}
-
-run "a_reader_cannot_take_the_clusters_place" {
-  command = plan
-
-  variables {
-    registry_reader_principal_ids = { kubelet = "44444444-4444-4444-4444-444444444444" }
-  }
-
-  expect_failures = [var.registry_reader_principal_ids]
-}
-
-run "nor_a_visitors_doors" {
-  command = plan
-
-  variables {
-    registry_reader_principal_ids = { a-visitors-door = "44444444-4444-4444-4444-444444444444" }
-  }
-
-  expect_failures = [var.registry_reader_principal_ids]
-}
-
-run "a_reader_is_named_by_its_object_id" {
-  command = plan
-
-  variables {
-    registry_reader_principal_ids = { production-pipeline = "REPLACE" }
-  }
-
-  expect_failures = [var.registry_reader_principal_ids]
 }
 
 # KAT-418 T-003 (feature §8 Q7, the founder's "Recommendation accepted", 2026-11-07):

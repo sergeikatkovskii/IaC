@@ -52,6 +52,7 @@ WAY_IN_NETWORK=katachi-staging-vnet
 WAY_IN_BASTION=katachi-staging-bastion
 ACME_ZONE=acme.staging.example.test
 CERT_MANAGER_CLIENT_ID=77777777-0000-0000-0000-000000000002
+IMAGES_READER_CLIENT_ID=88888888-0000-0000-0000-000000000001
 POWER_CLIENT_ID=66666666-0000-0000-0000-000000000001
 GATEWAY_ADDRESS=10.40.9.84
 GATEWAY_SUBNET=katachi-staging-gateway
@@ -60,9 +61,13 @@ DOOR_SITE=katachi-staging-door-ab12c
 """
 
 #: KAT-418 T-003: tcm's backend/tests/test_k8s_manifests.py holds the same order in
-#: ENVIRONMENT_KEYS, PIPELINE_KEYS, MAIL_KEYS, WAY_IN_KEYS, PLATFORM_KEYS, POWER_KEYS, GATEWAY_KEYS and
-#: DOOR_KEYS, and fails a generated file whose keys come in any other. Neither repository can read the
+#: ENVIRONMENT_KEYS, PIPELINE_KEYS, MAIL_KEYS, WAY_IN_KEYS, PLATFORM_KEYS, READER_KEYS, POWER_KEYS,
+#: GATEWAY_KEYS and DOOR_KEYS, and fails a generated file whose keys come in any other. Neither repository can read the
 #: other's test, so a key added here is added there, in the same place.
+
+
+#: What production's outputs hold as null.
+STAGINGS_OWN = {"images_reader_client_id", "gateway_address", "gateway_subnet_name", "power_client_id", "door", "door_site"}
 
 
 class Overlay(unittest.TestCase):
@@ -115,13 +120,14 @@ class Overlay(unittest.TestCase):
         """A file without the two says that the environment is on the internet."""
         (self.tcm / "k8s" / "overlays" / "production").mkdir()
         outputs = self.outputs()
-        for output in ("gateway_address", "gateway_subnet_name", "power_client_id", "door", "door_site"):
+        for output in STAGINGS_OWN:
             outputs[output]["value"] = None
         code, out = self.run_script(outputs=outputs, env="production")
         self.assertEqual(code, 0, out)
         written = (self.tcm / "k8s" / "overlays" / "production" / "environment.env").read_text()
         self.assertNotIn("GATEWAY", written)
         self.assertNotIn("DOOR", written)
+        self.assertNotIn("READER", written)
 
     def test_staging_without_one_is_refused(self):
         """Left out in silence, it would say that staging is on the internet."""
@@ -150,12 +156,39 @@ class Overlay(unittest.TestCase):
         (self.tcm / "k8s" / "overlays" / "production").mkdir()
         for left in ("door", "door_site"):
             outputs = self.outputs()
-            for output in {"gateway_address", "gateway_subnet_name", "power_client_id", "door", "door_site"} - {left}:
+            for output in STAGINGS_OWN - {left}:
                 outputs[output]["value"] = None
             with self.subTest(left=left):
                 code, out = self.run_script(outputs=outputs, env="production")
                 self.assertEqual(code, 2)
                 self.assertIn("production has a visitor's door", out)
+
+    def test_staging_names_who_fetches_its_images_for_production(self):
+        """tcm KAT-695 T-009: a release to production signs in to staging's tenant as that identity.
+        Left out in silence, it would be missed on the day of production's first release."""
+        self.assertEqual(self.run_script()[0], 0)
+        self.assertIn("\nIMAGES_READER_CLIENT_ID=88888888-0000-0000-0000-000000000001\n", self.env_file.read_text())
+        self.env_file.unlink()
+        for missing in ("gone", "empty"):
+            outputs = self.outputs()
+            if missing == "gone":
+                del outputs["images_reader_client_id"]
+            else:
+                outputs["images_reader_client_id"]["value"] = None
+            with self.subTest(missing=missing):
+                code, out = self.run_script(outputs=outputs)
+                self.assertEqual(code, 2)
+                self.assertIn("nobody can fetch staging's images for production", out)
+                self.assertFalse(self.env_file.exists())
+
+    def test_nobody_fetches_productions(self):
+        (self.tcm / "k8s" / "overlays" / "production").mkdir()
+        outputs = self.outputs()
+        for output in STAGINGS_OWN - {"images_reader_client_id"}:
+            outputs[output]["value"] = None
+        code, out = self.run_script(outputs=outputs, env="production")
+        self.assertEqual(code, 2)
+        self.assertIn("somebody may fetch production's images", out)
 
     def test_refuses_an_overlay_that_does_not_exist(self):
         code, out = self.run_script(env="production")

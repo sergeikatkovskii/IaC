@@ -179,5 +179,10 @@
     "sensitive": false,
     "type": "string",
     "value": "katachi-staging-door-ab12c"
+  },
+  "images_reader_client_id": {
+    "sensitive": false,
+    "type": "string",
+    "value": "88888888-0000-0000-0000-000000000001"
   }
 }

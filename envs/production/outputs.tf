@@ -38,6 +38,12 @@ output "pipeline_principal_id" {
   value       = module.katachi.pipeline_principal_id
 }
 
+# tcm KAT-695 T-009: IMAGES_READER_CLIENT_ID in tcm's environment.env. Null on production.
+output "images_reader_client_id" {
+  description = "Whom a release to production signs in as, here, to fetch the images that staging ran."
+  value       = module.katachi.images_reader_client_id
+}
+
 output "cluster_name" {
   value = module.katachi.cluster_name
 }

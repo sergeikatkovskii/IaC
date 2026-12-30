@@ -107,7 +107,8 @@ then back to `false`, and the first release through the pipeline.
 creates, and a backend block cannot take variables, so those values are literal and
 must match. Authentication is your `az login` session throughout; the env backends set
 `use_azuread_auth = true`, so no storage account key is written to a file or exported
-into a shell.
+into a shell. **Staging and production are in two tenants**, and Terraform works in the one
+where `az` stands. tcm's `docs/runbooks/staging.md`, step 0, says how to move it.
 
 ## What is still a placeholder
 

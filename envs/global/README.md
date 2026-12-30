@@ -46,8 +46,8 @@ Production's state account has a name of its own, `katachitfstateprd` (storage a
 names are unique across Azure), in `az1-tcm.tfvars` and `envs/production/backend.tf`, and
 production's budget mails at 200 (KAT-648 T-005).
 
-Authentication is your `az login` identity: the env backends set
-`use_azuread_auth = true`, the account takes no shared key, and this root gives whoever
-applies it *Storage Blob Data Contributor* on the account (owning a subscription grants no
-right to an account's data). No storage account key is ever written to a file or
-exported into a shell.
+Authentication is your `az login` identity, in the tenant of that subscription (tcm's
+`docs/runbooks/staging.md`, step 0): the env backends set `use_azuread_auth = true`, the
+account takes no shared key, and this root gives whoever applies it *Storage Blob Data
+Contributor* on the account (owning a subscription grants no right to an account's data).
+No storage account key is ever written to a file or exported into a shell.

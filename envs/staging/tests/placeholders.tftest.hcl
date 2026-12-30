@@ -58,20 +58,25 @@ run "the_committed_shape_is_one_node_and_the_smallest_database" {
   }
 }
 
-# tcm KAT-684 T-006: production's pipeline copies the images staging ran. Its id is known once
-# production is applied, and is given beside the two values that are never committed.
-run "productions_pipeline_may_read_the_images" {
+# tcm KAT-695 T-009: a release to production copies the images that staging ran, as an identity of
+# staging's own. No number of production's is typed here, so one apply is enough.
+run "a_release_to_production_may_read_the_images" {
   command = plan
 
   variables {
-    subscription_id               = "00000000-0000-0000-0000-000000000000"
-    operator_ip_ranges            = ["203.0.113.7"]
-    registry_reader_principal_ids = { production-pipeline = "44444444-4444-4444-4444-444444444444" }
+    subscription_id    = "00000000-0000-0000-0000-000000000000"
+    operator_ip_ranges = ["203.0.113.7"]
   }
 
   assert {
-    condition     = module.katachi.registry_puller_names == tolist(["a-visitors-door", "kubelet", "production-pipeline"])
-    error_message = "What staging.local.tfvars gives reaches the registry."
+    condition     = module.katachi.registry_puller_names == tolist(["a-visitors-door", "kubelet", "productions-release"])
+    error_message = "The cluster, a visitor's door, and production's release."
+  }
+
+  # Its number is known after the apply, and staging's environment.env carries it.
+  assert {
+    condition     = length(module.katachi.images_reader_principal_ids) == 1
+    error_message = "One identity, made here."
   }
 }
 

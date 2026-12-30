@@ -201,12 +201,6 @@ variable "skip_query_validation" {
   default     = true
 }
 
-variable "registry_reader_principal_ids" {
-  type        = map(string)
-  description = "tcm KAT-684 T-006: who outside this environment may pull its images. Staging's holds production's pipeline, given in staging.local.tfvars; production's stays empty."
-  default     = {}
-}
-
 variable "power_schedule" {
   type        = bool
   description = "KAT-648 T-005: turned off on a schedule and on demand (staging only)."

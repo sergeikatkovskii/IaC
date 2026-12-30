@@ -61,6 +61,17 @@ variable "github_environment" {
   }
 }
 
+variable "images_for" {
+  type        = string
+  description = "The other GitHub environment whose jobs may fetch this one's images, or none (tcm KAT-695 T-009)."
+  default     = ""
+
+  validation {
+    condition     = var.images_for == "" || (var.images_for == "production" && var.github_environment == "staging")
+    error_message = "Production takes the images that staging ran, and nobody takes production's."
+  }
+}
+
 variable "tags" {
   type    = map(string)
   default = {}
