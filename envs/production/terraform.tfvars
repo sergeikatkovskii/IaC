@@ -41,7 +41,7 @@ postgres_sku_name = "B_Standard_B1ms"
 # since 2026-12-09, his choice too (tcm KAT-671 T-008: the malware scanner's signatures
 # had no room on a D2as_v5): 48.67 USD a node a month reserved, against 93.44. The minor
 # staging and the pipeline run.
-kubernetes_version = "1.35"
+kubernetes_version = "1.37"
 cluster_sku_tier   = "Free"
 node_vm_size       = "Standard_E2as_v5"
 node_min_count     = 2

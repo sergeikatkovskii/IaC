@@ -12,6 +12,7 @@ anything is applied, are asked by Ansible itself (tcm KAT-695). It reaches no cl
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -571,6 +572,51 @@ class HowACertificateIsProved(unittest.TestCase):
         self.assertEqual(_yaml("roles/certificates/defaults/main.yml")["certificates_namespace"], "cert-manager")
         identity = (HERE.parent / "modules/acme/main.tf").read_text()
         self.assertIn('"system:serviceaccount:cert-manager:cert-manager"', identity)
+
+
+class WhatANewerGatewayBrings(unittest.TestCase):
+    """Helm makes a chart's resource types when it installs the chart, and never changes them after
+    that. On a cluster that runs, a newer gateway would stand on the old types, and a cluster drops
+    a setting that its type has no field for without a word. So the playbook brings the types
+    itself. cert-manager's are part of its chart's templates, and move with it."""
+
+    #: What stands in for Helm: it knows this one question, and answers in the real one's shape.
+    HELM = """#!/bin/sh
+[ "$*" = "show crds /the/verified.tgz" ] || { echo "asked: $*" >&2; exit 9; }
+cat <<'TYPES'
+# Whose they are
+---
+metadata: {name: first.example.test}
+---
+# Nothing
+---
+metadata: {name: second.example.test}
+TYPES
+"""
+
+    def test_a_real_run_and_a_dry_one_read_every_type_from_the_verified_archive(self):
+        _, read, bring, _ = _yaml("roles/gateway/tasks/install.yml")
+        say = {"name": "Say which", "ansible.builtin.debug": {"msg": "found {{ item.metadata.name }}"},
+               "loop": bring["loop"], "loop_control": bring["loop_control"]}
+        play = {"hosts": "localhost", "gather_facts": False, "tasks": [read, say], "vars": {"chart_path": "/the/verified.tgz"}}
+        for words in ((), ("--check",)):
+            went, said = played(play, "minikube", *words, programs={"helm": self.HELM})
+            self.assertTrue(went, said)
+            self.assertEqual(re.findall(r"found (\S+\.test)", said), ["first.example.test", "second.example.test"], words)
+            self.assertIn("changed=0 ", said, "reading them is no change, or every run would say that it made one")
+
+    def test_the_types_come_after_the_checksum_and_before_the_gateway(self):
+        verify, _, bring, install = _yaml("roles/gateway/tasks/install.yml")
+        self.assertEqual(verify["vars"]["chart_sha256"], "{{ gateway_chart_sha256 }}")
+        self.assertEqual(bring["kubernetes.core.k8s"]["definition"], "{{ item }}")
+        self.assertEqual(install["kubernetes.core.helm"]["chart_ref"], "{{ chart_path }}")
+
+    def test_the_cluster_merges_them_and_takes_ours(self):
+        """They are too long for an apply that keeps a copy of itself in a note on the object, and
+        Helm wrote them first: without force the cluster refuses each field as another's."""
+        bring = _yaml("roles/gateway/tasks/install.yml")[2]["kubernetes.core.k8s"]
+        self.assertEqual((bring["state"], bring["apply"]), ("present", True))
+        self.assertIs(bring["server_side_apply"]["force_conflicts"], True)
 
 
 assert set(ENVIRONMENTS) == set(INVENTORIES), INVENTORIES

@@ -121,7 +121,7 @@ variable "cluster_sku_tier" {
 
 variable "kubernetes_version" {
   type        = string
-  description = "The Kubernetes minor (\"1.35\"), or null for AKS's default. The patch channel keeps it current; a minor moves with minikube's profile and the pipeline's kubectl (KAT-648 T-005)."
+  description = "The Kubernetes minor (\"1.37\"), or null for AKS's default. The patch channel keeps it current; a minor moves with the practice runs and the pipeline's kubectl (KAT-648 T-005)."
   default     = null
 }
 

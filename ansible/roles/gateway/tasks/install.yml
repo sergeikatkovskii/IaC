@@ -7,7 +7,35 @@
     chart_version: "{{ gateway_version }}"
     chart_sha256: "{{ gateway_chart_sha256 }}"
 
-- name: Install Envoy Gateway, with the Gateway API CRDs it ships
+# Helm makes a chart's resource types when it installs the chart, and never changes them after that
+# (https://helm.sh/docs/chart_best_practices/custom_resource_definitions/). On a cluster that runs, a
+# newer gateway would stand on the old types, and a cluster drops a setting that its type has no field
+# for without a word. So they are brought here, and first, as the maker says
+# (https://gateway.envoyproxy.io/docs/install/install-yaml/#upgrading-from-the-previous-version).
+- name: Read the gateway's resource types from its chart
+  ansible.builtin.command:
+    argv: [helm, show, crds, "{{ chart_path }}"]
+  register: gateway_chart_types
+  check_mode: false
+  changed_when: false
+
+# The cluster merges them itself: they are too long for an apply that keeps a copy of the object in
+# a note on it. With force, because Helm wrote them first. No diff: a type has thousands of lines.
+- name: Bring the gateway's resource types to this version
+  kubernetes.core.k8s:
+    context: "{{ kube_context }}"
+    state: present
+    apply: true
+    server_side_apply:
+      field_manager: katachi-platform
+      force_conflicts: true
+    definition: "{{ item }}"
+  loop: "{{ gateway_chart_types.stdout | ansible.builtin.from_yaml_all | select | list }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  diff: false
+
+- name: Install Envoy Gateway
   kubernetes.core.helm:
     name: eg
     chart_ref: "{{ chart_path }}"

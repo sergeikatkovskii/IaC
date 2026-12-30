@@ -1,7 +1,7 @@
 ---
-# On a fresh cluster a dry run cannot show these objects: their resource types arrive
-# with the chart installed just before, which a dry run does not install. The first
-# apply creates the types; every dry run after that shows the whole diff.
+# On a fresh cluster a dry run cannot show these objects: their resource types arrive just
+# before (install.yml), and a dry run does not make them. The first apply creates the types;
+# every dry run after that shows the whole diff.
 - name: Look for the gateway resource types
   kubernetes.core.k8s_info:
     context: "{{ kube_context }}"

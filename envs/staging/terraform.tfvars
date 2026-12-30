@@ -50,9 +50,10 @@ first_boot_open = false
 # for them (tcm k8s/overlays/staging); B2s (414) when customers come.
 postgres_sku_name = "B_Standard_B1ms"
 
-# The minor minikube's kat648 profile proved the manifests on (1.35.1) and the
-# pipeline's kubectl matches; AKS keeps the patch current (KAT-648 T-005).
-kubernetes_version = "1.35"
+# The minor that the practice runs proved the manifests on (1.37.4, tcm
+# backend/scripts/kat695_closed_staging_pass.py) and the pipeline's kubectl matches; AKS
+# keeps the patch current (KAT-648 T-005). Azure supports 1.37 until October 2027.
+kubernetes_version = "1.37"
 cluster_sku_tier   = "Free"
 # The founder's early shape (2026-11-07): one node, which staging's overlay is sized to
 # fit; two or three when customers come. An E2as_v5 since 2026-12-09, his choice too (tcm

@@ -418,17 +418,17 @@ run "a_plan_in_another_subscription_is_refused" {
   expect_failures = [azurerm_resource_group.this]
 }
 
-# KAT-648 T-005: staging runs the Kubernetes minor minikube proved the manifests on,
+# KAT-648 T-005: staging runs the Kubernetes minor the practice runs proved the manifests on,
 # which the pipeline's kubectl matches; the patch channel keeps it current.
 run "the_cluster_runs_the_minor_it_is_given" {
   command = plan
 
   variables {
-    kubernetes_version = "1.35"
+    kubernetes_version = "1.37"
   }
 
   assert {
-    condition     = module.cluster.kubernetes_version == "1.35"
+    condition     = module.cluster.kubernetes_version == "1.37"
     error_message = "environment's kubernetes_version reaches the cluster."
   }
 }
